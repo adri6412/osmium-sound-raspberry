@@ -217,6 +217,47 @@ in_chroot dpkg -s linux-image-rpi-v8 >/dev/null 2>&1 \
 in_chroot dpkg -s linux-image-rpi-2712 >/dev/null 2>&1 \
     || die "linux-image-rpi-2712 missing: no Pi5 (BCM2712) kernel"
 
+# ── 2b. refresh the VideoCore firmware from upstream raspberrypi/firmware ──
+# The raspi-firmware .deb on archive.raspberrypi.com trails the upstream
+# raspberrypi/firmware release by weeks. On some Pi 4 setups its start4.elf /
+# fixup4.dat are too old to bring up the USB/SSD bridge, so the board will not
+# boot from an SSD until those files are overwritten by hand with the newer
+# ones from GitHub. We do that overwrite here, at build time, so the images
+# ship the fix. Both the selector FAT (build-image-rpi.sh) and the A/B slot
+# FATs (hifi-rpi-bootfat.sh) copy *.elf/*.dat/*.bin straight out of this dir,
+# so updating it in place is the single source that reaches every boot FAT.
+# The Pi 5 / CM5 boots from its SPI EEPROM and ignores these files, so the
+# single Pi4+Pi5 image is unaffected on the Pi 5 side.
+#
+# Pinned to a release TAG (never 'master') for reproducible builds; we refresh
+# only the files the .deb already ships (loop over the existing set) so the set
+# stays identical, just newer, and all from one coherent upstream release.
+# Set RPI_FIRMWARE_OVERLAY=0 to keep the .deb firmware untouched.
+RPI_FIRMWARE_OVERLAY="${RPI_FIRMWARE_OVERLAY:-1}"
+RPI_FIRMWARE_REF="${RPI_FIRMWARE_REF:-1.20260915}"
+RPI_FIRMWARE_BASEURL="${RPI_FIRMWARE_BASEURL:-https://raw.githubusercontent.com/raspberrypi/firmware}"
+if [ "$RPI_FIRMWARE_OVERLAY" = 1 ]; then
+    FWDIR="$CH/usr/lib/raspi-firmware"
+    [ -d "$FWDIR" ] || die "raspi-firmware dir missing ($FWDIR): cannot overlay upstream firmware"
+    log "overlaying VideoCore firmware from raspberrypi/firmware@$RPI_FIRMWARE_REF (Pi4 USB/SSD boot fix)"
+    fw_updated=0
+    for fw in "$FWDIR"/*.elf "$FWDIR"/*.dat "$FWDIR"/*.bin; do
+        [ -f "$fw" ] || continue                        # no match → literal glob
+        base="$(basename "$fw")"
+        url="$RPI_FIRMWARE_BASEURL/$RPI_FIRMWARE_REF/boot/$base"
+        if curl -fsSL --max-time 120 -o "$fw.new" "$url" && [ -s "$fw.new" ]; then
+            mv -f "$fw.new" "$fw"
+            fw_updated=$((fw_updated + 1))
+        else
+            rm -f "$fw.new"
+            die "failed to fetch $base from $url — firmware overlay incomplete (set RPI_FIRMWARE_OVERLAY=0 to skip)"
+        fi
+    done
+    [ "$fw_updated" -gt 0 ] \
+        || die "no firmware files overlaid from $RPI_FIRMWARE_REF (expected start*.elf/fixup*.dat in $FWDIR)"
+    log "  overlaid $fw_updated firmware file(s) from $RPI_FIRMWARE_REF"
+fi
+
 # ── 3. the appliance payload (config/includes.chroot overlaid onto /) ─────
 log "overlaying config/includes.chroot"
 tar -C "$CONFIG/includes.chroot" -cf - . | tar -C "$CH" -xf -
