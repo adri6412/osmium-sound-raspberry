@@ -76,8 +76,13 @@ jobs:
           put() {
             aws s3 cp "out/$1" "s3://$R2_BUCKET/vu/$1" --endpoint-url "$R2_ENDPOINT" \
               --content-type "$2" --cache-control "$3" --only-show-errors
-            curl -fsSI --retry 3 "$PUBLIC_BASE/vu/$1" >/dev/null \
-              || { echo "::error::$PUBLIC_BASE/vu/$1 is not served after the upload"; exit 1; }
+            # Verify the object is in the bucket. The public CDN URL cannot be
+            # used here: Cloudflare 403s the GitHub runner IP ranges even for
+            # files that are already live, so a head-object on R2 is the real,
+            # reachable post-upload gate.
+            aws s3api head-object --bucket "$R2_BUCKET" --key "vu/$1" \
+              --endpoint-url "$R2_ENDPOINT" >/dev/null \
+              || { echo "::error::vu/$1 was not stored in R2 after the upload"; exit 1; }
           }
           # packages and previews first: the catalogue must never name a file
           # that is not there. Their names carry the version: immutable.
