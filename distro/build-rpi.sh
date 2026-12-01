@@ -297,17 +297,21 @@ chmod 0755 "$BIN_DEST"/*.py 2>/dev/null || true
 
 # ── 4. chroot hooks — a Pi-safe FULL-FEATURE allowlist ────────────────────
 # Unlike the Pi3 player-only fork, the DSP (sox-ng) and CD reader hooks DO run:
-# this image has the same features as x86. Deliberately skipped:
+# this image has the same features as x86. 0410-tailscale is baked in like on
+# x86 (official installer → Tailscale apt repo), so the "Tailscale" toggle in
+# Settings works on the sealed read-only squashfs: /usr cannot be written at
+# runtime, so a web-UI apt install can never succeed here — it must be in the
+# image. Re-running the installer each build pulls the current package, so the
+# bundled Tailscale is refreshed on every image build. Deliberately skipped:
 #   0200-hidden-boot        GRUB/x86 boot finalisation (no GRUB on the Pi)
 #   0400-pin-kernel         pins the x86 Debian kernel (we use the Pi kernels)
-#   0410-tailscale          optional VPN; left out of the base image
 #   0420-broadcom-wl        builds the BCM4360 wl DKMS driver (an x86 PCIe card)
 #   0440-surface-ipts       Microsoft Surface touch (x86 tablet)
 #   0450-purge-raspi-firmware  removes raspi-firmware — 🚨 FATAL here, we need it
 #   0500-brand-boot.*.binary  live-build ISO stage hook (no ISO here)
 log "running the Pi-safe full-feature chroot hooks"
 for h in 0100-system-setup 0300-app-install 0400-enable-services \
-         0430-sox-ng 0435-osmium-cdread; do
+         0410-tailscale 0430-sox-ng 0435-osmium-cdread; do
     f="$CONFIG/hooks/normal/$h.hook.chroot"
     [ -f "$f" ] || die "expected hook missing: $f"
     log "  hook $h"
