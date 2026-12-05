@@ -309,7 +309,7 @@ apply_now() {
     # EXTENSION_HIERARCHIES above — the env var is the same rule, applied to
     # extensions this build did not write).
     systemd-sysext unmerge >/dev/null 2>&1 || true
-    SYSEXT_HIERARCHIES=/usr systemd-sysext merge >/dev/null 2>&1 \
+    SYSTEMD_SYSEXT_HIERARCHIES=/usr systemd-sysext merge >/dev/null 2>&1 \
         || warn "systemd-sysext merge failed"
     systemctl daemon-reload >/dev/null 2>&1 || true
     # sysusers/tmpfiles the add-on may ship: the safe half of a postinst

@@ -93,7 +93,7 @@ contains "add: the extension asks for /usr only, so /opt is left alone" \
          "EXTENSION_HIERARCHIES=/usr"
 contains "the merge itself is restricted to /usr" \
          "$(cat "$SCRIPT")" \
-         "SYSEXT_HIERARCHIES=/usr systemd-sysext merge"
+         "SYSTEMD_SYSEXT_HIERARCHIES=/usr systemd-sysext merge"
 contains "and a device that already has /opt hidden is unmerged first" \
          "$(sed -n '/^apply_now()/,/^}/p' "$SCRIPT")" \
          "systemd-sysext unmerge"

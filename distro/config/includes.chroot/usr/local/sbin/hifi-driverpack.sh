@@ -249,7 +249,7 @@ apply_sysext() {
     # the empty /opt tmpfs), then merge /usr only. This re-merges ALL extensions
     # in EXT_DIR, ours and hifi-ext's alike.
     systemd-sysext unmerge >/dev/null 2>&1 || true
-    SYSEXT_HIERARCHIES=/usr systemd-sysext merge >/dev/null 2>&1 \
+    SYSTEMD_SYSEXT_HIERARCHIES=/usr systemd-sysext merge >/dev/null 2>&1 \
         || warn "systemd-sysext merge failed"
     systemctl daemon-reload >/dev/null 2>&1 || true
 }
