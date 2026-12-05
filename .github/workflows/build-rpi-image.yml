@@ -34,6 +34,7 @@ on:
   push:
     tags:
       - '*-alpha*'
+      - 'v*-dev.*'
   workflow_dispatch:
     inputs:
       version:
