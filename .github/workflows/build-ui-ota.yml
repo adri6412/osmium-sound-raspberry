@@ -905,13 +905,17 @@ jobs:
           done
           echo "release $TAG is complete on file.osmiumsound.it"
 
-  # Only the newest release of each channel stays on file.osmiumsound.it, and
+  # Only the newest release of each channel stays on the Oracle mirror, and
   # only once this one is verified complete: a broken release must not take
   # the previous, working one of its channel away.
-  prune-ota-r2:
+  # 🚨 Raspberry serves OTA from Oracle Object Storage, so the prune twin is
+  # prune-ota-oracle.yml — NOT prune-ota-r2.yml (that file is x86-only; a uses:
+  # pointing at a missing reusable workflow makes GitHub reject this whole file
+  # at dispatch, i.e. the run fails with 0 jobs / "workflow file issue").
+  prune-ota-oracle:
     needs: verify-release
     if: ${{ needs.verify-release.result == 'success' }}
-    uses: ./.github/workflows/prune-ota-r2.yml
+    uses: ./.github/workflows/prune-ota-oracle.yml
     with:
       keep: ${{ github.ref_name }}
     secrets: inherit
