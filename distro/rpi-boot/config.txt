@@ -64,6 +64,12 @@ max_framebuffers=2
 initramfs initramfs_2712 followkernel
 
 [all]
+# Let the VideoCore firmware auto-load the overlay for official DSI displays
+# (Raspberry Pi 7" Touchscreen and Touch Display 2). Default on Raspberry Pi OS;
+# WITHOUT it the empty-overlay "official/auto" panel option shows a black screen
+# on the DSI panel (HDMI is unaffected). Governs DSI only, so it does not touch
+# the I2S DAC HAT on the GPIO header.
+display_auto_detect=1
 # On-board analogue/HDMI audio off: this is a source for USB/I2S DACs. A USB DAC
 # needs no overlay; an I2S HAT needs exactly one `dtoverlay=` line.
 dtparam=audio=off
