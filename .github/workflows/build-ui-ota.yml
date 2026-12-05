@@ -6,10 +6,13 @@ name: Build HiFi Player OTA bundles (UI + system)
 #                                helper scripts, systemd units)
 # The appliance's OTA updaters (Settings → Aggiornamenti) download these.
 
+# NOTE: NOT triggered on tags. On the Raspberry Pi the OTA unit is the full
+# RAUC A/B disk image (build-rpi-image.yml), which carries its own Qt payload;
+# image-mode devices never consume separate UI/system bundles. This workflow is
+# an unported clone of the x86 build-ui-ota.yml (it still targets the x86 R2 host
+# file.osmiumsound.it, not the Pi's Oracle bucket), so running it on a release tag
+# only produced a red run. Kept behind workflow_dispatch for manual/debug use.
 on:
-  push:
-    tags:
-      - 'v*'
   workflow_dispatch:
 
 permissions:
