@@ -26,7 +26,6 @@ jobs:
         include:
           - language: actions
           - language: c-cpp
-          - language: java-kotlin
           - language: javascript-typescript
           - language: python
     steps:
