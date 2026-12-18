@@ -103,7 +103,7 @@ for f in display-mode ui-resolution pointer-enabled dsp.json dsp-presets.json bl
          ui-language ui-refresh nowplaying-view nowplaying-autoexpand-seconds \
          nowplaying-animation ota-autocheck player-enabled vu-meter-enabled \
          meta-online meta-prefetch remote-keys.json zones.json pcm2dsd.json \
-         recommend.json; do
+         recommend.json roon-enabled roon.json; do
     rm -f "/etc/hifi-player/$f" 2>/dev/null || true
 done
 # Reset the OTA channel to the stable default (factory semantics).
@@ -146,6 +146,11 @@ rm -f /etc/hifi-sources.json /etc/hifi-pairing-tokens.json \
 # while it's set), but cheap enough to not skip.
 rm -f /var/lib/hifi-player/dsp-target /var/lib/hifi-player/roomcorr-result 2>/dev/null || true
 rm -rf /var/lib/hifi-player/update 2>/dev/null || true
+# Roon Bridge: the downloaded daemon and, above all, its identity and pairing
+# with the previous owner's Roon Server. The switch (roon-enabled) and the
+# kiosk link's pairing token (roon.json) went with the settings above.
+systemctl stop roonbridge.service 2>/dev/null || true
+rm -rf /var/lib/hifi-player/roon 2>/dev/null || true
 # VU meters downloaded from the store, with the store's cached list and
 # what the owner has already seen: a reset device starts from the built-in looks.
 rm -rf /var/lib/hifi-player/vu-skins /var/lib/hifi-player/vu-store 2>/dev/null || true

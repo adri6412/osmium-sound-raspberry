@@ -152,6 +152,13 @@ echo "I: [hifi] enabling the Recommended albums timer"
 # the API, which also disables the timer for "only when I ask".
 systemctl enable hifi-recommend.timer || true
 
+echo "I: [hifi] Roon Bridge: unit enabled, starts only once the owner turns it on"
+# The owner's choice is a state file (/etc/hifi-player/roon-enabled), not this
+# enablement, which would not survive an A/B image swap. The Bridge itself is
+# downloaded from Roon on activation (core/hifi_roon.py), so on a fresh image
+# both ConditionPathExists of the unit are false and nothing runs.
+systemctl enable roonbridge.service || true
+
 echo "I: [hifi] making journald persistent across reboots"
 mkdir -p /var/log/journal
 systemd-tmpfiles --create --prefix /var/log/journal || true

@@ -1,0 +1,38 @@
+[Unit]
+# Osmium Sound — Roon Bridge (optional): this unit as a Roon audio zone.
+#
+# The Bridge is Roon Labs' closed endpoint daemon and is NOT in the image:
+# core/hifi_roon.py downloads it from Roon onto /data the first time the owner
+# turns the switch on (Settings → Roon), and it keeps itself up to date there.
+#
+# 🚨 Enabled in the image (hook 0400) and gated by the two conditions below,
+# on purpose: unit ENABLEMENT does not survive an A/B image swap, while
+# /etc/hifi-player and /var/lib/hifi-player do. So the owner's choice is the
+# flag file, and a box that never turned Roon on only pays for one skipped
+# unit at boot.
+#
+# It opens the ALSA DAC itself, like squeezelite: one of the two plays at a
+# time (whoever holds the device; squeezelite lets go a few seconds after it
+# stops, -C in /etc/default/squeezelite).
+Description=Osmium Sound - Roon Bridge
+After=network-online.target sound.target
+Wants=network-online.target
+ConditionPathExists=/etc/hifi-player/roon-enabled
+ConditionPathExists=/var/lib/hifi-player/roon/RoonBridge/start.sh
+
+[Service]
+Type=simple
+User=root
+Environment=ROON_DATAROOT=/var/lib/hifi-player/roon/data
+Environment=ROON_ID_DIR=/var/lib/hifi-player/roon/data
+# VU meters and spectrum: copies what the Bridge writes to the sound card into
+# /dev/shm/osmium-roon-vis for hifi-vumeter (see /usr/local/src/osmium-roon-tap,
+# hook 0436). The audio itself is not touched; if the library is missing the
+# loader only warns.
+Environment=LD_PRELOAD=/usr/local/lib/osmium/libroon-tap.so
+ExecStart=/var/lib/hifi-player/roon/RoonBridge/start.sh
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

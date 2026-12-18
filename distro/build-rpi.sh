@@ -322,7 +322,8 @@ chmod 0755 "$BIN_DEST"/*.py 2>/dev/null || true
 #   0500-brand-boot.*.binary  live-build ISO stage hook (no ISO here)
 log "running the Pi-safe full-feature chroot hooks"
 for h in 0100-system-setup 0300-app-install 0400-enable-services \
-         0410-tailscale 0430-sox-ng 0435-osmium-cdread; do
+         0410-tailscale 0430-sox-ng 0435-osmium-cdread \
+         0436-osmium-roon-tap; do
     f="$CONFIG/hooks/normal/$h.hook.chroot"
     [ -f "$f" ] || die "expected hook missing: $f"
     log "  hook $h"
