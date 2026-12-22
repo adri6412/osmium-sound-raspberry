@@ -558,6 +558,14 @@ class FakeHttp:
             aid = int(m.group(1)) if m else 0
             k = next((v for v in self.known.values() if v['n'] * 1000 == aid), {})
             return {'data': [{'name': s} for s in k.get('dz', [])]}
+        if group == 'listenbrainz':
+            # Open MBID-keyed similar-artists dataset. `lb` in KNOWN lists the
+            # names (ranked); an artist without it is absent from the dataset.
+            # The real endpoint returns a flat list sorted by score.
+            n = int(q['artist_mbids'][0][-12:])
+            k = next((v for v in self.known.values() if v['n'] == n), {})
+            return [{'name': s, 'score': 9000 - i}
+                    for i, s in enumerate(k.get('lb', []))]
         raise AssertionError(group)
 
 
@@ -620,6 +628,44 @@ class ProfileTestCase(unittest.TestCase):
         self.assertTrue(found)                             # found via Deezer, not MB
         self.assertEqual(p['related'], ['Deep Purple', 'Rainbow', 'Dio'])
 
+    def test_listenbrainz_fills_related_when_deezer_is_empty(self):
+        # A seed Deezer does not know (obscure outside the mainstream) still
+        # crosses over: it has an MBID, so ListenBrainz's open dataset supplies
+        # the similar artists. Without it the station would collapse to the seed.
+        known = dict(KNOWN)
+        known['Area'] = {'n': 20, 'country': 'IT', 'begin': '1972',
+                         'lb': ['Banco', 'PFM', 'Osanna', 'Le Orme']}   # no 'dz'
+        p, found = rec.fetch_profile('Area', FakeHttp(known))
+        self.assertTrue(found)
+        self.assertEqual(p['related'], ['Banco', 'PFM', 'Osanna', 'Le Orme'])
+
+    def test_deezer_primary_listenbrainz_supplements(self):
+        # Deezer stays primary; ListenBrainz tops up the remaining slots with
+        # new names (deduped against Deezer's), never past MAX_RELATED.
+        known = dict(KNOWN)
+        known['Rush'] = {'n': 21, 'country': 'CA', 'begin': '1968',
+                         'dz': ['Yes', 'Genesis'],
+                         'lb': ['Genesis', 'Dream Theater', 'Kansas', 'Styx',
+                                'Boston', 'Triumph', 'Saga', 'Journey', 'Toto']}
+        p, _ = rec.fetch_profile('Rush', FakeHttp(known))
+        self.assertEqual(p['related'],
+                         ['Yes', 'Genesis', 'Dream Theater', 'Kansas', 'Styx',
+                          'Boston', 'Triumph', 'Saga'])   # 'Genesis' from LB deduped
+        self.assertEqual(len(p['related']), rec.MAX_RELATED)
+
+    def test_listenbrainz_skipped_without_mbid(self):
+        # No MBID (e.g. MusicBrainz throttled) -> ListenBrainz cannot be keyed
+        # and is not consulted at all; Deezer remains the only fallback.
+        known = dict(KNOWN)
+        known['Vanadium'] = {'n': 22, 'country': 'IT',
+                             'lb': ['Strana Officina', 'Death SS'],
+                             'dz': ['Krokus']}
+        http = FakeHttp(known, http_fail=['Vanadium'])     # MB 503 -> no mbid
+        p, found = rec.fetch_profile('Vanadium', http)
+        self.assertTrue(found)
+        self.assertEqual(p['related'], ['Krokus'])         # LB not used
+        self.assertFalse(any('listenbrainz' in u for u in http.urls))
+
     def test_no_key_no_lastfm(self):
         http = FakeHttp(KNOWN)
         p, _ = rec.fetch_profile('Pink Floyd', http)
@@ -655,7 +701,7 @@ class ProfileTestCase(unittest.TestCase):
         calls = len(http.urls)
         have, n = rec.enrich(db, ['Pink Floyd', 'Nobody Band', 'Genesis'], http, now=2000)
         self.assertEqual((sorted(have), n), (['genesis', 'pink floyd'], 1))
-        self.assertEqual(len(http.urls), calls + 3)      # only Genesis: MB + Wikidata + Deezer
+        self.assertEqual(len(http.urls), calls + 4)      # only Genesis: MB + Wikidata + Deezer + ListenBrainz
         late = 2000 + (rec.PROFILE_RETRY_DAYS + 1) * DAY
         _, n = rec.enrich(db, ['Nobody Band'], http, now=late)
         self.assertEqual(n, 1)                           # unknown: asked again later
