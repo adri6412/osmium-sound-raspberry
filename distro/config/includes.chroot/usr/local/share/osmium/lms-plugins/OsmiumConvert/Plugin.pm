@@ -100,6 +100,40 @@ sub _fixBlock {
 	return join("\n", @lines) . "\n";
 }
 
+# ── DSD source fallback (#169) ──────────────────────────────────────
+# DSD files (.dsf/.dff) play natively on the local player via DoP: the stock
+# `dsf dsf` passthrough rule wins for any player that advertises DSD, so local
+# output is untouched. UPnP/Cast bridge players (KEF LS50W II, Sony, Samsung
+# Frame, ...) do NOT advertise DSD, and stock convert.conf ships no dsf/dff ->
+# PCM path, so LMS fails with "Couldn't create command line for dsf playback"
+# and skips every track. These wildcard decode rules supply that path: the
+# system ffmpeg (built with libsoxr) decodes the DSD and resamples to
+# 88.2 kHz / 24-bit PCM, with +6 dB to lift the quiet DSD->PCM level. On an
+# i3-7100U the transcode runs ~30x realtime.
+#
+# The `D` capability is mandatory: without it LMS discards the rule because the
+# 2.8 MHz DSD rate exceeds the player's sample-rate limit and the track is
+# dropped. File input (F), not stdin (I), so ffmpeg reads the DSD seekably.
+# A DSD-capable player's native dsf dsf passthrough is still preferred.
+my $DSD_FIX_CAPS = '# FT:{START=-ss %s}U:{END=-to %u}D';
+my $DSD_FILTER   = '-af volume=6dB,aresample=resampler=soxr:osr=88200 '
+	. '-sample_fmt s32 -bits_per_raw_sample 24';
+sub _dsdFixRule {
+	my ($typ, $dst) = @_;
+	my $enc = $dst eq 'flc' ? '-c:a flac -compression_level 0 -f flac -'
+	                        : '-c:a pcm_s32le -f wav -';
+	return ("$typ $dst * *", "\t$DSD_FIX_CAPS",
+		"\t[ffmpeg] -v error -nostdin \$START\$ \$END\$ -i \$FILE\$ -map 0:a:0 -ac 2 $DSD_FILTER $enc");
+}
+sub _dsdBlock {
+	my @lines;
+	for my $typ (qw(dsf dff)) {
+		push @lines, _dsdFixRule($typ, 'flc');
+		push @lines, _dsdFixRule($typ, 'pcm');
+	}
+	return join("\n", @lines) . "\n";
+}
+
 my $DSD_MODES = { dsd64 => 1, dsd128 => 1, dsd256 => 1, dsd512 => 1 };
 my $FILTERS   = { 'clans-8' => 1, 'sdm-8' => 1 };
 my $MULTS     = { x2 => 1, x4 => 1, max => 1 };
@@ -183,7 +217,7 @@ sub _apply {
 		return;
 	}
 
-	my $text = $CONF_HEADER . _fixBlock() . _ruleBlock(_rules());
+	my $text = $CONF_HEADER . _fixBlock() . _dsdBlock() . _ruleBlock(_rules());
 	my $ok = eval {
 		open(my $fh, '>', $path) or die "open $path: $!";
 		print {$fh} $text;
