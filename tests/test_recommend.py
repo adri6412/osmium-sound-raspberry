@@ -607,6 +607,19 @@ class ProfileTestCase(unittest.TestCase):
         p, _ = rec.fetch_profile('Pink Floyd', FakeHttp(known), key='abc')
         self.assertEqual(p['related'], ['Camel', 'Genesis', 'Yes', 'King Crimson'])
 
+    def test_mb_failure_still_reaches_deezer_fallback(self):
+        # MusicBrainz rate-limits hard (503/429). Such a transient failure must
+        # NOT abort the profile: the Deezer related fallback still runs, so a
+        # seed whose MB lookup is throttled still crosses over to similar
+        # artists instead of collapsing to the seed alone.
+        known = dict(KNOWN)
+        known['Whitesnake'] = {'n': 11, 'country': 'GB',
+                               'dz': ['Deep Purple', 'Rainbow', 'Dio']}
+        http = FakeHttp(known, http_fail=['Whitesnake'])
+        p, found = rec.fetch_profile('Whitesnake', http)   # MB raises HttpError(503)
+        self.assertTrue(found)                             # found via Deezer, not MB
+        self.assertEqual(p['related'], ['Deep Purple', 'Rainbow', 'Dio'])
+
     def test_no_key_no_lastfm(self):
         http = FakeHttp(KNOWN)
         p, _ = rec.fetch_profile('Pink Floyd', http)
@@ -647,6 +660,34 @@ class ProfileTestCase(unittest.TestCase):
         _, n = rec.enrich(db, ['Nobody Band'], http, now=late)
         self.assertEqual(n, 1)                           # unknown: asked again later
 
+    def test_load_profiles_refetches_incomplete_and_future_rows(self):
+        # A cached profile is kept for the full TTL only when it is complete
+        # (found AND has a related graph). A found-but-related-empty row
+        # (cached before the Deezer fallback existed, or while every source was
+        # dry) is retried on the short RETRY cycle so it can pick up a related
+        # graph; a row with a future fetched_at (a wrong clock when written) is
+        # nonsensical and must be refetched too.
+        import json
+        db = rec.open_db(':memory:')
+
+        def put(name, related, found, age_days, now):
+            data = json.dumps({'genres': [], 'tags': [], 'related': related,
+                               'country': '', 'decade': '', 'about': ''})
+            db.execute('INSERT OR REPLACE INTO artist_info '
+                       '(name_key, name, data, found, fetched_at) VALUES (?,?,?,?,?)',
+                       (rec.norm_text(name), name, data if found else '{}',
+                        found, now - age_days * DAY))
+
+        now = 1_000_000.0
+        put('Complete', ['A', 'B'], 1, 10, now)                    # has related, fresh
+        put('Empty Fresh', [], 1, rec.PROFILE_RETRY_DAYS - 1, now)  # empty, within retry
+        put('Empty Old', [], 1, rec.PROFILE_RETRY_DAYS + 1, now)    # empty, past retry
+        put('Future', ['A'], 1, -5, now)                           # fetched in the future
+        names = ['Complete', 'Empty Fresh', 'Empty Old', 'Future', 'Unknown']
+        have, stale = rec.load_profiles(db, names, now=now)
+        self.assertEqual(sorted(have), ['complete', 'empty fresh', 'empty old', 'future'])
+        self.assertEqual(stale, {'empty old', 'future', 'unknown'})
+
     def test_offline_stops_at_once_and_keeps_the_key_out_of_the_log(self):
         db = rec.open_db(':memory:')
         http = FakeHttp(KNOWN, offline=True)
@@ -661,34 +702,41 @@ class ProfileTestCase(unittest.TestCase):
         self.assertNotIn('SECRETKEY', ' '.join(Log.lines))
         self.assertEqual(db.execute('SELECT COUNT(*) FROM artist_info').fetchone()[0], 0)
 
-    def test_enrich_skips_transient_http_error_and_continues(self):
+    def test_enrich_survives_throttled_musicbrainz(self):
+        # A MusicBrainz 503 is swallowed inside fetch_profile now, so a throttled
+        # artist is NOT skipped: the Deezer fallback still gives it a related
+        # graph, it is enriched and cached, and the run keeps going.
         db = rec.open_db(':memory:')
-        http = FakeHttp(KNOWN, http_fail=['Genesis'])
+        known = dict(KNOWN)
+        known['Genesis'] = dict(KNOWN['Genesis'], dz=['Yes', 'Camel', 'Marillion'])
+        http = FakeHttp(known, http_fail=['Genesis'])
         lines = []
 
         class Log:
             def info(self, fmt, *a):
                 lines.append(fmt % a)
         have, n = rec.enrich(db, ['Pink Floyd', 'Genesis', 'Camel'], http, log=Log())
-        # Genesis' 503 is skipped; the others are still enriched, and the
-        # skipped artist stays stale (not written) so the next run retries it.
-        self.assertEqual((sorted(have), n), (['camel', 'pink floyd'], 3))
-        self.assertEqual(db.execute('SELECT COUNT(*) FROM artist_info').fetchone()[0], 2)
-        self.assertEqual(lines, [])                       # a transient error is not a stop
+        self.assertEqual((sorted(have), n), (['camel', 'genesis', 'pink floyd'], 3))
+        self.assertEqual(have['genesis']['related'], ['Yes', 'Camel', 'Marillion'])
+        self.assertEqual(db.execute('SELECT COUNT(*) FROM artist_info').fetchone()[0], 3)
+        self.assertEqual(lines, [])                       # throttling is not a stop
 
-    def test_enrich_stops_after_consecutive_failures(self):
+    def test_enrich_does_not_bail_out_on_a_throttle_storm(self):
+        # Even if MusicBrainz 503s for every artist, the run no longer gives up:
+        # each profile falls back to its other sources, so the station is built
+        # from whatever is reachable instead of collapsing. Only a dead network
+        # stops a run (see test_offline_stops_at_once_and_keeps_the_key_out...).
         db = rec.open_db(':memory:')
-        names = ['Fail%d' % i for i in range(rec.MAX_ENRICH_FAILS + 1)]
+        names = ['Fail%d' % i for i in range(rec.MAX_NEW_PROFILES + 2)]
         http = FakeHttp(KNOWN, http_fail=names)
         lines = []
 
         class Log:
             def info(self, fmt, *a):
                 lines.append(fmt % a)
-        have, n = rec.enrich(db, names, http, log=Log())
-        self.assertEqual((have, n), ({}, rec.MAX_ENRICH_FAILS))
-        self.assertIn('recommend: enrichment stopped (HttpError)', lines)
-        self.assertEqual(db.execute('SELECT COUNT(*) FROM artist_info').fetchone()[0], 0)
+        _, n = rec.enrich(db, names, http, log=Log())
+        self.assertEqual(lines, [])                       # a 503 storm is never a stop
+        self.assertEqual(n, rec.MAX_NEW_PROFILES)         # spends the budget, no early bail
 
     def test_describe(self):
         p, _ = rec.fetch_profile('Pink Floyd', FakeHttp(KNOWN), key='k')
