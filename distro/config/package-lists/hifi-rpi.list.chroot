@@ -185,3 +185,13 @@ systemd-oomd
 # ── NIC power-saving off (hifi-nic-powersave-off.sh) ─────────────────────
 iw
 ethtool
+
+# Roon Bridge (optional, downloaded on demand by hifi_roon.py, never in the
+# image): its preflight wants libicu and libasound, and its self-update unpacks
+# a .tar.bz2 with tar.
+bzip2
+libicu76
+# The kiosk's link to the Roon Server (core/hifi_roon_ext.py: browse, play
+# here, now playing). Imported lazily: without it Roon Bridge still works and
+# only the kiosk side is off.
+python3-roonapi

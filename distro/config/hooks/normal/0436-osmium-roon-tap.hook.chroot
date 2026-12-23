@@ -1,0 +1,47 @@
+#!/bin/sh
+# HiFi Player appliance — osmium-roon-tap, VU meters and spectrum for Roon.
+#
+# Roon Bridge writes straight to the sound card and exports nothing, so the VU
+# daemon had no samples to read while Roon played. libroon-tap.so is preloaded
+# into roonbridge.service (LD_PRELOAD in the unit): it passes every ALSA call
+# through untouched and copies the frames into /dev/shm/osmium-roon-vis, which
+# vu_meter_daemon.py reads like squeezelite's own ring.
+#
+# Built HERE from the in-tree source under /usr/local/src/osmium-roon-tap
+# (shipped via includes.chroot). It needs nothing but libc, so the toolchain is
+# installed, the library built and the build-only packages purged again (same
+# pattern as 0435-osmium-cdread). The source tree is removed afterwards.
+#
+# Not fatal: without the library the loader warns and Roon plays all the same,
+# only the meters stay still.
+set -e
+
+SRC_DIR="/usr/local/src/osmium-roon-tap"
+[ -f "$SRC_DIR/roon-tap.c" ] || { echo "I: [hifi] osmium-roon-tap source missing, skipping"; exit 0; }
+
+echo "I: [hifi] building osmium-roon-tap (VU tap for Roon Bridge)"
+before=$(mktemp)
+dpkg-query -W -f='${Package}\n' | sort > "$before"
+
+DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+    gcc make libc6-dev
+
+make -C "$SRC_DIR" clean >/dev/null 2>&1 || true
+make -C "$SRC_DIR"
+
+install -d /usr/local/lib/osmium
+install -m 0755 -s "$SRC_DIR/libroon-tap.so" /usr/local/lib/osmium/libroon-tap.so
+
+after=$(mktemp)
+dpkg-query -W -f='${Package}\n' | sort > "$after"
+purge=$(comm -13 "$before" "$after" | tr '\n' ' ')
+if [ -n "$purge" ]; then
+    echo "I: [hifi] purging build-only packages: $purge"
+    DEBIAN_FRONTEND=noninteractive apt-get purge -y $purge
+    DEBIAN_FRONTEND=noninteractive apt-get autoremove --purge -y
+fi
+rm -f "$before" "$after"
+
+rm -rf "$SRC_DIR"
+ls -l /usr/local/lib/osmium/libroon-tap.so
+echo "I: [hifi] osmium-roon-tap hook done"

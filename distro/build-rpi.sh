@@ -219,22 +219,33 @@ in_chroot dpkg -s linux-image-rpi-2712 >/dev/null 2>&1 \
 
 # ── 2b. refresh the VideoCore firmware from upstream raspberrypi/firmware ──
 # The raspi-firmware .deb on archive.raspberrypi.com trails the upstream
-# raspberrypi/firmware release by weeks. On some Pi 4 setups its start4.elf /
-# fixup4.dat are too old to bring up the USB/SSD bridge, so the board will not
-# boot from an SSD until those files are overwritten by hand with the newer
-# ones from GitHub. We do that overwrite here, at build time, so the images
-# ship the fix. Both the selector FAT (build-image-rpi.sh) and the A/B slot
-# FATs (hifi-rpi-bootfat.sh) copy *.elf/*.dat/*.bin straight out of this dir,
-# so updating it in place is the single source that reaches every boot FAT.
-# The Pi 5 / CM5 boots from its SPI EEPROM and ignores these files, so the
-# single Pi4+Pi5 image is unaffected on the Pi 5 side.
+# raspberrypi/firmware release by weeks. On Pi 4, with our GPT + autoboot.txt
+# (boot_partition=2) tryboot layout, an old start4.elf makes the board boot from
+# SD but NOT from a USB SSD: it loads start4.elf from the selected partition and
+# then can't find the kernel -> 7 ACT-LED flashes, black screen. That is an
+# upstream start4.elf bug (raspberrypi/firmware#2047: "Pi 4 GPT USB boot does not
+# work", while Pi 4 MBR USB and Pi 5 GPT USB do). It is independent of the DAC/
+# bridge and hit BOTH our dev and production images. We overwrite the firmware
+# here, at build time, with a build that carries the fix, so the images ship it.
+# Both the selector FAT (build-image-rpi.sh) and the A/B slot FATs
+# (hifi-rpi-bootfat.sh) copy *.elf/*.dat/*.bin straight out of this dir, so
+# updating it in place is the single source that reaches every boot FAT. The
+# Pi 5 / CM5 boots from its SPI EEPROM and does not use start4.elf, so the single
+# Pi4+Pi5 image is unaffected on the Pi 5 side.
 #
-# Pinned to a release TAG (never 'master') for reproducible builds; we refresh
-# only the files the .deb already ships (loop over the existing set) so the set
-# stays identical, just newer, and all from one coherent upstream release.
+# The #2047 fix was merged upstream and landed in rpi-update (master) on
+# 2026-11-06, but no STABLE release tag carries it yet: the latest tag,
+# 1.20260915, predates the fix (that is the exact firmware that breaks Pi 4 USB
+# boot). So we pin to a specific master COMMIT that includes the fix instead of
+# a tag — a full commit SHA is just as immutable/reproducible as a tag. Revert to
+# a tag once a stable release >= the fix exists. We refresh only the files the
+# .deb already ships (loop over the existing set) so the set stays identical,
+# just newer, and all from one coherent upstream snapshot.
 # Set RPI_FIRMWARE_OVERLAY=0 to keep the .deb firmware untouched.
 RPI_FIRMWARE_OVERLAY="${RPI_FIRMWARE_OVERLAY:-1}"
-RPI_FIRMWARE_REF="${RPI_FIRMWARE_REF:-1.20260915}"
+# raspberrypi/firmware master @ 2026-12-11 (12de3687) — carries the #2047 Pi 4
+# USB/GPT boot_partition fix (merged pre-2026-11-06). Bump to a stable tag later.
+RPI_FIRMWARE_REF="${RPI_FIRMWARE_REF:-12de368723b8825d0b06e2227ada0fa5680b55b0}"
 RPI_FIRMWARE_BASEURL="${RPI_FIRMWARE_BASEURL:-https://raw.githubusercontent.com/raspberrypi/firmware}"
 if [ "$RPI_FIRMWARE_OVERLAY" = 1 ]; then
     FWDIR="$CH/usr/lib/raspi-firmware"
@@ -311,7 +322,8 @@ chmod 0755 "$BIN_DEST"/*.py 2>/dev/null || true
 #   0500-brand-boot.*.binary  live-build ISO stage hook (no ISO here)
 log "running the Pi-safe full-feature chroot hooks"
 for h in 0100-system-setup 0300-app-install 0400-enable-services \
-         0410-tailscale 0430-sox-ng 0435-osmium-cdread; do
+         0410-tailscale 0430-sox-ng 0435-osmium-cdread \
+         0436-osmium-roon-tap; do
     f="$CONFIG/hooks/normal/$h.hook.chroot"
     [ -f "$f" ] || die "expected hook missing: $f"
     log "  hook $h"

@@ -22,15 +22,28 @@
 # hifi-webui, già attivo; alla richiesta successiva li legge dal disco.
 #
 # Idempotenza: copia solo se il pacchetto è ancora lì E la pagina installata
-# manca o è diversa da quella appena scaricata; altrimenti è un no-op.
+# manca o differisce da quella appena scaricata; altrimenti è un no-op.
+# Il confronto è su TUTTI i file che compongono la pagina, non solo index.html:
+# il codice dell'interfaccia sta in app.pack.N / hifi-qt.wasm, mentre il loader
+# index.html resta stabile tra le build. Guardando solo index.html un pack
+# nuovo (stesso loader, QML diverso) sfuggiva e /np restava alla versione vecchia.
 _np_src=''
 for _d in /var/lib/hifi-player/update/staged/system/*/root/opt/hifi-np; do
     [ -f "$_d/index.html" ] && _np_src="$_d"
 done
 
+_np_same=1
+if [ -f /opt/hifi-np/index.html ] && [ -n "$_np_src" ]; then
+    for _f in index.html hifi-qt.wasm app.pack.json app.pack.0 app.pack.1; do
+        cmp -s "$_np_src/$_f" "/opt/hifi-np/$_f" 2>/dev/null || { _np_same=0; break; }
+    done
+else
+    _np_same=0
+fi
+
 if [ -z "$_np_src" ]; then
     log_info "nessun pacchetto di sistema in attesa: niente da sistemare per la pagina Now Playing (/np)"
-elif [ -f /opt/hifi-np/index.html ] && cmp -s "$_np_src/index.html" /opt/hifi-np/index.html; then
+elif [ "$_np_same" = 1 ]; then
     log_info "pagina Now Playing (/np) già installata e aggiornata"
 else
     mkdir -p /opt/hifi-np
@@ -41,4 +54,4 @@ else
         log_warn "copia dei file della pagina Now Playing (/np) fallita: /np resterà 'not installed'"
     fi
 fi
-unset _np_src _d
+unset _np_src _d _np_same _f

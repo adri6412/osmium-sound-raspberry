@@ -12,6 +12,7 @@ network and no embedding model. Covered:
 Run with:  python3 tests/test_recommend.py
 """
 import os
+import re
 import sys
 import unittest
 
@@ -544,6 +545,27 @@ class FakeHttp:
             if q['method'][0] == 'artist.gettoptags':
                 return {'toptags': {'tag': [{'name': t, 'count': 50} for t in k.get('lfm', [])]}}
             return {'similarartists': {'artist': [{'name': s} for s in k.get('similar', [])]}}
+        if group == 'deezer':
+            # Free similar-artists source. `dz` in KNOWN lists Deezer "related"
+            # names; an artist without it is simply unknown to Deezer.
+            if '/search/artist' in url:
+                name = q['q'][0]
+                k = self.known.get(rec.norm_text(name))
+                if not k or 'dz' not in k:
+                    return {'data': []}
+                return {'data': [{'id': k['n'] * 1000, 'name': name}]}
+            m = re.search(r'/artist/(\d+)/related', url)
+            aid = int(m.group(1)) if m else 0
+            k = next((v for v in self.known.values() if v['n'] * 1000 == aid), {})
+            return {'data': [{'name': s} for s in k.get('dz', [])]}
+        if group == 'listenbrainz':
+            # Open MBID-keyed similar-artists dataset. `lb` in KNOWN lists the
+            # names (ranked); an artist without it is absent from the dataset.
+            # The real endpoint returns a flat list sorted by score.
+            n = int(q['artist_mbids'][0][-12:])
+            k = next((v for v in self.known.values() if v['n'] == n), {})
+            return [{'name': s, 'score': 9000 - i}
+                    for i, s in enumerate(k.get('lb', []))]
         raise AssertionError(group)
 
 
@@ -572,6 +594,77 @@ class ProfileTestCase(unittest.TestCase):
         self.assertEqual(p['tags'], ['progressive rock', 'classic rock'])   # no "seen live"
         self.assertEqual(p['related'][:2], ['Camel', 'Genesis'])
         self.assertEqual(p['about'], 'English rock band')
+
+    def test_deezer_fills_related_without_lastfm(self):
+        # The open fallback: no Last.fm key, Wikidata gives no influences, yet
+        # Deezer supplies the similar artists the station needs to cross over.
+        known = dict(KNOWN)
+        known['The Strokes'] = {'n': 9, 'country': 'US', 'begin': '1998',
+                                'genres': ['indie rock'],
+                                'dz': ['Arctic Monkeys', 'Interpol', 'The Strokes', 'Franz Ferdinand']}
+        p, found = rec.fetch_profile('The Strokes', FakeHttp(known))   # no key
+        self.assertTrue(found)
+        self.assertEqual(p['related'], ['Arctic Monkeys', 'Interpol', 'Franz Ferdinand'])  # self dropped
+
+    def test_deezer_only_fills_the_gap(self):
+        # When other sources already named related artists, Deezer only tops up
+        # to MAX_RELATED and never duplicates a name already present.
+        known = dict(KNOWN)
+        known['Pink Floyd'] = dict(KNOWN['Pink Floyd'],
+                                   dz=['Genesis', 'Yes', 'King Crimson'])   # Genesis overlaps
+        p, _ = rec.fetch_profile('Pink Floyd', FakeHttp(known), key='abc')
+        self.assertEqual(p['related'], ['Camel', 'Genesis', 'Yes', 'King Crimson'])
+
+    def test_mb_failure_still_reaches_deezer_fallback(self):
+        # MusicBrainz rate-limits hard (503/429). Such a transient failure must
+        # NOT abort the profile: the Deezer related fallback still runs, so a
+        # seed whose MB lookup is throttled still crosses over to similar
+        # artists instead of collapsing to the seed alone.
+        known = dict(KNOWN)
+        known['Whitesnake'] = {'n': 11, 'country': 'GB',
+                               'dz': ['Deep Purple', 'Rainbow', 'Dio']}
+        http = FakeHttp(known, http_fail=['Whitesnake'])
+        p, found = rec.fetch_profile('Whitesnake', http)   # MB raises HttpError(503)
+        self.assertTrue(found)                             # found via Deezer, not MB
+        self.assertEqual(p['related'], ['Deep Purple', 'Rainbow', 'Dio'])
+
+    def test_listenbrainz_fills_related_when_deezer_is_empty(self):
+        # A seed Deezer does not know (obscure outside the mainstream) still
+        # crosses over: it has an MBID, so ListenBrainz's open dataset supplies
+        # the similar artists. Without it the station would collapse to the seed.
+        known = dict(KNOWN)
+        known['Area'] = {'n': 20, 'country': 'IT', 'begin': '1972',
+                         'lb': ['Banco', 'PFM', 'Osanna', 'Le Orme']}   # no 'dz'
+        p, found = rec.fetch_profile('Area', FakeHttp(known))
+        self.assertTrue(found)
+        self.assertEqual(p['related'], ['Banco', 'PFM', 'Osanna', 'Le Orme'])
+
+    def test_deezer_primary_listenbrainz_supplements(self):
+        # Deezer stays primary; ListenBrainz tops up the remaining slots with
+        # new names (deduped against Deezer's), never past MAX_RELATED.
+        known = dict(KNOWN)
+        known['Rush'] = {'n': 21, 'country': 'CA', 'begin': '1968',
+                         'dz': ['Yes', 'Genesis'],
+                         'lb': ['Genesis', 'Dream Theater', 'Kansas', 'Styx',
+                                'Boston', 'Triumph', 'Saga', 'Journey', 'Toto']}
+        p, _ = rec.fetch_profile('Rush', FakeHttp(known))
+        self.assertEqual(p['related'],
+                         ['Yes', 'Genesis', 'Dream Theater', 'Kansas', 'Styx',
+                          'Boston', 'Triumph', 'Saga'])   # 'Genesis' from LB deduped
+        self.assertEqual(len(p['related']), rec.MAX_RELATED)
+
+    def test_listenbrainz_skipped_without_mbid(self):
+        # No MBID (e.g. MusicBrainz throttled) -> ListenBrainz cannot be keyed
+        # and is not consulted at all; Deezer remains the only fallback.
+        known = dict(KNOWN)
+        known['Vanadium'] = {'n': 22, 'country': 'IT',
+                             'lb': ['Strana Officina', 'Death SS'],
+                             'dz': ['Krokus']}
+        http = FakeHttp(known, http_fail=['Vanadium'])     # MB 503 -> no mbid
+        p, found = rec.fetch_profile('Vanadium', http)
+        self.assertTrue(found)
+        self.assertEqual(p['related'], ['Krokus'])         # LB not used
+        self.assertFalse(any('listenbrainz' in u for u in http.urls))
 
     def test_no_key_no_lastfm(self):
         http = FakeHttp(KNOWN)
@@ -608,10 +701,38 @@ class ProfileTestCase(unittest.TestCase):
         calls = len(http.urls)
         have, n = rec.enrich(db, ['Pink Floyd', 'Nobody Band', 'Genesis'], http, now=2000)
         self.assertEqual((sorted(have), n), (['genesis', 'pink floyd'], 1))
-        self.assertEqual(len(http.urls), calls + 2)      # only Genesis: MB + Wikidata
+        self.assertEqual(len(http.urls), calls + 4)      # only Genesis: MB + Wikidata + Deezer + ListenBrainz
         late = 2000 + (rec.PROFILE_RETRY_DAYS + 1) * DAY
         _, n = rec.enrich(db, ['Nobody Band'], http, now=late)
         self.assertEqual(n, 1)                           # unknown: asked again later
+
+    def test_load_profiles_refetches_incomplete_and_future_rows(self):
+        # A cached profile is kept for the full TTL only when it is complete
+        # (found AND has a related graph). A found-but-related-empty row
+        # (cached before the Deezer fallback existed, or while every source was
+        # dry) is retried on the short RETRY cycle so it can pick up a related
+        # graph; a row with a future fetched_at (a wrong clock when written) is
+        # nonsensical and must be refetched too.
+        import json
+        db = rec.open_db(':memory:')
+
+        def put(name, related, found, age_days, now):
+            data = json.dumps({'genres': [], 'tags': [], 'related': related,
+                               'country': '', 'decade': '', 'about': ''})
+            db.execute('INSERT OR REPLACE INTO artist_info '
+                       '(name_key, name, data, found, fetched_at) VALUES (?,?,?,?,?)',
+                       (rec.norm_text(name), name, data if found else '{}',
+                        found, now - age_days * DAY))
+
+        now = 1_000_000.0
+        put('Complete', ['A', 'B'], 1, 10, now)                    # has related, fresh
+        put('Empty Fresh', [], 1, rec.PROFILE_RETRY_DAYS - 1, now)  # empty, within retry
+        put('Empty Old', [], 1, rec.PROFILE_RETRY_DAYS + 1, now)    # empty, past retry
+        put('Future', ['A'], 1, -5, now)                           # fetched in the future
+        names = ['Complete', 'Empty Fresh', 'Empty Old', 'Future', 'Unknown']
+        have, stale = rec.load_profiles(db, names, now=now)
+        self.assertEqual(sorted(have), ['complete', 'empty fresh', 'empty old', 'future'])
+        self.assertEqual(stale, {'empty old', 'future', 'unknown'})
 
     def test_offline_stops_at_once_and_keeps_the_key_out_of_the_log(self):
         db = rec.open_db(':memory:')
@@ -627,34 +748,41 @@ class ProfileTestCase(unittest.TestCase):
         self.assertNotIn('SECRETKEY', ' '.join(Log.lines))
         self.assertEqual(db.execute('SELECT COUNT(*) FROM artist_info').fetchone()[0], 0)
 
-    def test_enrich_skips_transient_http_error_and_continues(self):
+    def test_enrich_survives_throttled_musicbrainz(self):
+        # A MusicBrainz 503 is swallowed inside fetch_profile now, so a throttled
+        # artist is NOT skipped: the Deezer fallback still gives it a related
+        # graph, it is enriched and cached, and the run keeps going.
         db = rec.open_db(':memory:')
-        http = FakeHttp(KNOWN, http_fail=['Genesis'])
+        known = dict(KNOWN)
+        known['Genesis'] = dict(KNOWN['Genesis'], dz=['Yes', 'Camel', 'Marillion'])
+        http = FakeHttp(known, http_fail=['Genesis'])
         lines = []
 
         class Log:
             def info(self, fmt, *a):
                 lines.append(fmt % a)
         have, n = rec.enrich(db, ['Pink Floyd', 'Genesis', 'Camel'], http, log=Log())
-        # Genesis' 503 is skipped; the others are still enriched, and the
-        # skipped artist stays stale (not written) so the next run retries it.
-        self.assertEqual((sorted(have), n), (['camel', 'pink floyd'], 3))
-        self.assertEqual(db.execute('SELECT COUNT(*) FROM artist_info').fetchone()[0], 2)
-        self.assertEqual(lines, [])                       # a transient error is not a stop
+        self.assertEqual((sorted(have), n), (['camel', 'genesis', 'pink floyd'], 3))
+        self.assertEqual(have['genesis']['related'], ['Yes', 'Camel', 'Marillion'])
+        self.assertEqual(db.execute('SELECT COUNT(*) FROM artist_info').fetchone()[0], 3)
+        self.assertEqual(lines, [])                       # throttling is not a stop
 
-    def test_enrich_stops_after_consecutive_failures(self):
+    def test_enrich_does_not_bail_out_on_a_throttle_storm(self):
+        # Even if MusicBrainz 503s for every artist, the run no longer gives up:
+        # each profile falls back to its other sources, so the station is built
+        # from whatever is reachable instead of collapsing. Only a dead network
+        # stops a run (see test_offline_stops_at_once_and_keeps_the_key_out...).
         db = rec.open_db(':memory:')
-        names = ['Fail%d' % i for i in range(rec.MAX_ENRICH_FAILS + 1)]
+        names = ['Fail%d' % i for i in range(rec.MAX_NEW_PROFILES + 2)]
         http = FakeHttp(KNOWN, http_fail=names)
         lines = []
 
         class Log:
             def info(self, fmt, *a):
                 lines.append(fmt % a)
-        have, n = rec.enrich(db, names, http, log=Log())
-        self.assertEqual((have, n), ({}, rec.MAX_ENRICH_FAILS))
-        self.assertIn('recommend: enrichment stopped (HttpError)', lines)
-        self.assertEqual(db.execute('SELECT COUNT(*) FROM artist_info').fetchone()[0], 0)
+        _, n = rec.enrich(db, names, http, log=Log())
+        self.assertEqual(lines, [])                       # a 503 storm is never a stop
+        self.assertEqual(n, rec.MAX_NEW_PROFILES)         # spends the budget, no early bail
 
     def test_describe(self):
         p, _ = rec.fetch_profile('Pink Floyd', FakeHttp(KNOWN), key='k')
@@ -1083,6 +1211,145 @@ class RunTestCase(unittest.TestCase):
 def time_now():
     import time
     return time.time()
+
+
+class StationFake:
+    """rpc(player, command) for build_station: one streaming service that can
+    be drilled album -> tracks, plus a tiny local library. `signed_in` off
+    makes the service show no search entry (not logged in)."""
+
+    def __init__(self, signed_in=True, catalog=None, library=None):
+        self.signed_in = signed_in
+        # artist -> [album titles] the service offers
+        self.catalog = catalog or {'Test Artist': ['Alpha', 'Beta', 'Gamma']}
+        # artist -> [album titles] the local library holds
+        self.library = library or {}
+
+    def __call__(self, player, cmd):
+        cmd = list(cmd)
+        if cmd[0] == 'players':
+            return {'players_loop': [{'playerid': 'p1', 'ip': '127.0.0.1:9000'}]}
+        if cmd[0] == 'artists':
+            name = _arg(cmd, 'search')
+            return {'artists_loop': ([{'id': 'ar1', 'artist': name}]
+                                     if name in self.library else [])}
+        if cmd[0] == 'albums':
+            aid = _arg(cmd, 'artist_id')
+            if aid == 'ar1':
+                name = next(iter(self.library), '')
+                return {'albums_loop': [{'id': 'la%d' % i, 'artist': name, 'album': al}
+                                        for i, al in enumerate(self.library.get(name, []))]}
+            return {'albums_loop': []}
+        if cmd[0] == 'titles':
+            alid = _arg(cmd, 'album_id')
+            return {'titles_loop': [{'id': '%s_t%d' % (alid, j), 'title': 'Lib %s %d' % (alid, j)}
+                                    for j in range(2)]}
+        if cmd[0] == 'tidal' and cmd[1] == 'items':
+            return self._tidal({str(c).split(':', 1)[0]: str(c).split(':', 1)[1]
+                                for c in cmd[4:] if ':' in str(c)},
+                               'menu:1' in [str(c) for c in cmd])
+        raise AssertionError(cmd)
+
+    def _tidal(self, a, menu):
+        item, term = a.get('item_id'), a.get('search')
+        if item is None and term is None:                       # service root
+            root = [{'id': '7', 'name': 'Search', 'type': 'search'}] if self.signed_in else []
+            return {'loop_loop': root}
+        if item == '7':                                         # a search ran
+            self.term = term
+            return {'loop_loop': [{'id': 'cat.al', 'name': 'Albums'}]}
+        if item == 'cat.al':                                    # album list for the term
+            return {'item_loop': [
+                {'text': '%s\n%s' % (al, self.term),
+                 'presetParams': {'favorites_url': 'tidal://album:%s' % al},
+                 'params': {'item_id': 'alb.%s' % al}}
+                for al in self.catalog.get(self.term, [])]}
+        if str(item).startswith('alb.'):                        # drill album -> tracks
+            al = str(item)[4:]
+            return {'item_loop': [
+                {'text': '%s %d\n%s' % (al, k, self.term),
+                 'presetParams': {'favorites_url': 'tidal://track:%s.%d' % (al, k)}}
+                for k in range(3)]}
+        return {'item_loop': []}
+
+
+def _arg(cmd, name):
+    for c in cmd:
+        if str(c).startswith(name + ':'):
+            return str(c).split(':', 1)[1]
+    return None
+
+
+class StationTestCase(unittest.TestCase):
+    SETTINGS = {'sources': ['library', 'tidal']}
+
+    def test_streaming_fills_and_is_weighted_over_library(self):
+        db = rec.open_db(':memory:')
+        ly = StationFake(signed_in=True, library={'Test Artist': ['Owned']})
+        items = rec.build_station(db, ly, http=None, settings=self.SETTINGS,
+                                  seed={'type': 'artist', 'artist': 'Test Artist'}, limit=4)
+        # Three albums * two tracks each = six streaming tracks available; the
+        # list is capped at four and the library is never touched.
+        self.assertEqual(len(items), 4)
+        self.assertTrue(all(it['kind'] == 'url' for it in items))
+        self.assertTrue(all(it['url'].startswith('tidal://track:') for it in items))
+
+    def test_library_fills_only_the_shortfall(self):
+        db = rec.open_db(':memory:')
+        # Not signed in: no streaming track at all -> the library stands in.
+        ly = StationFake(signed_in=False, library={'Test Artist': ['Owned A', 'Owned B']})
+        items = rec.build_station(db, ly, http=None, settings=self.SETTINGS,
+                                  seed={'type': 'artist', 'artist': 'Test Artist'}, limit=40)
+        self.assertTrue(items)
+        self.assertTrue(all(it['kind'] == 'track_id' for it in items))
+        self.assertEqual(len(items), 4)                    # 2 albums * 2 tracks
+
+    def test_no_artist_is_empty(self):
+        db = rec.open_db(':memory:')
+        self.assertEqual(rec.build_station(db, StationFake(), http=None,
+                                           settings=self.SETTINGS, seed={'type': 'track'}), [])
+
+    def test_blocked_seed_artist_yields_no_streaming(self):
+        db = rec.open_db(':memory:')
+        rec.block_artist(db, 'Test Artist')
+        ly = StationFake(signed_in=True)
+        items = rec.build_station(db, ly, http=None, settings=self.SETTINGS,
+                                  seed={'type': 'artist', 'artist': 'Test Artist'}, limit=40)
+        self.assertEqual(items, [])                        # the only seed is blocked
+
+    def _station(self, ly, **kw):
+        db = rec.open_db(':memory:')
+        return rec.build_station(db, ly, http=None, settings=self.SETTINGS,
+                                 seed={'type': 'artist', 'artist': 'Test Artist'},
+                                 limit=40, **kw)
+
+    def test_exclude_ids_are_not_reoffered(self):
+        # Endless-radio refill: urls already enqueued must not come back.
+        ly = StationFake(signed_in=True)
+        first = self._station(ly)
+        urls = [it['url'] for it in first]
+        self.assertGreaterEqual(len(urls), 4)
+        drop = set(urls[:3])
+        again = self._station(ly, exclude_ids=drop)
+        self.assertFalse(any(it['url'] in drop for it in again))
+        self.assertEqual(len(again), len(urls) - 3)
+
+    def test_exclude_tracks_by_title_artist_key(self):
+        ly = StationFake(signed_in=True)
+        first = self._station(ly)
+        it0 = first[0]
+        key = rec.norm_text(it0['title']) + '|' + rec.norm_text(it0['artist'])
+        again = self._station(ly, exclude_tracks={key})
+        self.assertFalse(any(rec.norm_text(x['title']) + '|' + rec.norm_text(x['artist']) == key
+                             for x in again))
+
+    def test_exhausted_pool_returns_empty(self):
+        # When everything on offer is already queued the refill is empty: the
+        # worker reads that as the stop signal for the endless loop.
+        ly = StationFake(signed_in=True)
+        first = self._station(ly)
+        drop = set(it['url'] for it in first)
+        self.assertEqual(self._station(ly, exclude_ids=drop), [])
 
 
 if __name__ == '__main__':

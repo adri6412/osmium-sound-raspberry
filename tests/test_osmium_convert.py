@@ -187,7 +187,7 @@ class TestBrokenDecoderFix(unittest.TestCase):
             self.src = f.read()
 
     def test_fix_block_is_wired_into_apply(self):
-        self.assertIn('_fixBlock() . _ruleBlock', self.src)
+        self.assertIn('_fixBlock() . _dsdBlock() . _ruleBlock', self.src)
 
     def test_fix_block_covers_the_broken_codecs(self):
         import re
@@ -207,6 +207,47 @@ class TestBrokenDecoderFix(unittest.TestCase):
     def test_fix_rule_decodes_with_ffmpeg(self):
         self.assertIn('[ffmpeg]', self.src)
         self.assertRegex(self.src, r"\$dst eq 'flc' \? '-c:a flac")
+
+
+class TestDsdSourceFallback(unittest.TestCase):
+    """#169: DSD (.dsf/.dff) is skipped on UPnP/Cast bridge players ("Couldn't
+    create command line for dsf playback") because stock convert.conf has no
+    dsf/dff -> PCM path. Plugin.pm must emit wildcard decode rules that resample
+    DSD to PCM via ffmpeg+soxr, carrying the D capability (without which LMS
+    drops the rule: the 2.8 MHz DSD rate exceeds the player's sample limit).
+    The native dsf dsf DoP passthrough still wins for DSD-capable players."""
+
+    def setUp(self):
+        plugin = os.path.join(ROOT, 'distro', 'config', 'includes.chroot', 'usr',
+                              'local', 'share', 'osmium', 'lms-plugins',
+                              'OsmiumConvert', 'Plugin.pm')
+        with open(plugin) as f:
+            self.src = f.read()
+
+    def test_dsd_block_is_wired_into_apply(self):
+        self.assertIn('_fixBlock() . _dsdBlock() . _ruleBlock', self.src)
+
+    def test_dsd_block_covers_dsf_and_dff(self):
+        import re
+        m = re.search(r'sub _dsdBlock .*?for my \$typ \(qw\(([^)]*)\)\)',
+                      self.src, re.S)
+        self.assertIsNotNone(m, 'could not find the _dsdBlock type list')
+        self.assertEqual({'dsf', 'dff'}, set(m.group(1).split()))
+
+    def test_dsd_caps_carry_the_mandatory_D_flag(self):
+        m = [l for l in self.src.splitlines() if 'DSD_FIX_CAPS' in l and '=' in l]
+        self.assertTrue(m, 'DSD_FIX_CAPS not found')
+        caps = m[0].split('=', 1)[1]
+        # D: the transcode reduces the sample rate, else LMS rejects the rule.
+        self.assertRegex(caps, r"\bD\b|D'")
+        # File input (F), never stdin (I).
+        self.assertIn('F', caps)
+        self.assertNotRegex(caps, r"#\s*[A-Z]*I[A-Z]*:")
+
+    def test_dsd_rule_resamples_with_soxr_and_gains_6db(self):
+        self.assertIn('resampler=soxr', self.src)
+        self.assertIn('osr=88200', self.src)
+        self.assertIn('volume=6dB', self.src)
 
 
 if __name__ == '__main__':
