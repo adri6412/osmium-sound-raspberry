@@ -29,6 +29,7 @@ Contact: **info@osmiumsound.it**
 | Path | License | Reason |
 |------|---------|--------|
 | `android-companion/` | **Apache-2.0** | Rebranded derivative of [android-squeezer](https://github.com/kaaholst/android-squeezer) (Apache-2.0, © Kurt Aaholst, Google Inc.); this project's modifications are contributed under the same license. Full text in `android-companion/docs/LICENSE.md`. |
+| `distro/config/includes.chroot/usr/local/share/osmium/lms-plugins/` | **GPL-2.0-only** | The appliance's own Lyrion plugins (`OsmiumConvert`, `OsmiumRecommended`) are Perl plugins that load into and run inside the Lyrion Music Server process — a combined work with Lyrion, which is GPL-2.0-only. They are therefore licensed **GPL-2.0-only** for license compatibility, not under the project's default AGPL-3.0-only. |
 | Third-party components | Various | Bundled/redistributed under their own licenses — notably the Qt 6 libraries the on-screen interface links against, under LGPL-3.0. See [`THIRD-PARTY-NOTICES.md`](THIRD-PARTY-NOTICES.md). |
 
 ## Earlier MIT releases

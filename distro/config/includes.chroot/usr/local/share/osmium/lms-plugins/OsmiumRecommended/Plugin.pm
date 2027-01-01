@@ -1,3 +1,11 @@
+# SPDX-License-Identifier: GPL-2.0-only
+# Copyright © 2026 Adriano Frongillo
+#
+# This Lyrion Music Server plugin loads into and runs inside the Lyrion
+# Music Server process (GPL-2.0-only); it is a combined work with Lyrion
+# and is therefore licensed GPL-2.0-only for license compatibility, NOT
+# under the project's default AGPL-3.0-only. See LICENSING.md.
+#
 package Plugins::OsmiumRecommended::Plugin;
 
 # Osmium Recommended — surface the appliance's "Consigliati" list inside Lyrion,

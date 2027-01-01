@@ -17,7 +17,7 @@ Osmium Sound includes and/or redistributes the following third-party components 
 
 | Component | Version | License | Notes |
 |-----------|---------|---------|-------|
-| **Lyrion Music Server** | 9.1.0 (pinned in `hifi-firstboot.sh` / `build-distro.sh`) | GPL-2.0+ (with Perl/other) | **Not bundled as a file in the ISO.** Downloaded from the official LMS-Community server and installed on the first boot of the installed system (`hifi-firstboot.service`), or by the setup wizard; later updated in place from Settings. [Official source](https://downloads.lms-community.org/LyrionMusicServer_v9.1.0/) |
+| **Lyrion Music Server** | 9.1.0 (pinned in `hifi-firstboot.sh` / `build-distro.sh`) | GPL-2.0-only (with Perl/other) | **Not bundled as a file in the ISO.** Downloaded from the official LMS-Community server and installed on the first boot of the installed system (`hifi-firstboot.service`), or by the setup wizard; later updated in place from Settings. [Official source](https://downloads.lms-community.org/LyrionMusicServer_v9.1.0/) |
 | **squeezelite** | Debian trixie | GPL-3.0+ | Audio playback engine (Debian package). Installed from official Debian repos. |
 | **cdparanoia, icedax, libcdio-utils, cd-discid, flac, lame, faad, sox, wavpack, ffmpeg** | Debian trixie | GPL-2.0 / GPL-3.0 / LGPL (per package) | CD reading/ripping and codec support (Debian packages). Installed from official Debian repos. |
 | **Qt 6** (qtbase, qtdeclarative, Qt Quick QML modules, QPA and image-format plugins) | Debian trixie | LGPL-3.0 (also available under GPL-2.0/GPL-3.0) | Runtime of the on-screen interface (`/opt/hifi-qt`). Unmodified Debian shared libraries, dynamically linked: they can be replaced with any compatible build, as the LGPL requires. |
