@@ -132,6 +132,6 @@ This policy covers:
 - The web admin (`admin-webui/`, `webui_server.py`) and the backend/API services included in this repository.
 - The Android companion app (`android-companion/`).
 - The OTA update client/server and update-signing pipeline.
-- The distro/appliance build (`live-build` based ISO) and Osmium Flasher (`flasher/`).
+- The distro/appliance build (`live-build` based ISO) and Osmium Flasher ([osmium-sound-flasher](https://github.com/adri6412/osmium-sound-flasher)).
 
 Out of scope: issues in third-party dependencies (report them upstream), and vulnerabilities requiring physical access to an already-compromised device.

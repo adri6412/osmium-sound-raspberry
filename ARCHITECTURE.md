@@ -76,7 +76,7 @@ flowchart TB
 | VU meter skins & store | `native-ui-qt/assets/vu/`, `vu-store/`, `native-ui-qt/tools/vu-skin-build.py` | Built-in meter looks plus a signed online catalogue of downloadable ones (`.vupak`) — see [VU meters: skins and the store](#vu-meters-skins-and-the-store) |
 | Now Playing animations & store | `native-ui-qt/qml/Anim*.qml`, `anim-store/`, `native-ui-qt/tools/anim-store.py` | Four built-in scenes plus a signed online catalogue of downloadable ones (`.animpak`) — see [Now Playing animations](#now-playing-animations) |
 | Android companion | `android-companion/` | Native Android app (Java, fork of android-squeezer); talks to Lyrion (CometD, `:9000`) and to `sources_server.py` (`:8080`, pairing token) after QR-code pairing — the latter's `/api/system/*` proxy is its only path to the system API. Since 1.0.11 its Settings → Osmium Sound mirrors the web admin's sections (audio, sources, services, Lyrion, playback and VU meters with the store, display, time zone, updates, backup, system); network, the SSH login, factory reset, the admin account and debug flags stay out on purpose |
-| Osmium Flasher | `flasher/` | Desktop Electron app (Windows/Linux) that downloads the current install ISO from `file.osmiumsound.it`, verifies its Ed25519 signature and writes the USB stick. Not part of the appliance — see `flasher/README.md` |
+| Osmium Flasher | [osmium-sound-flasher](https://github.com/adri6412/osmium-sound-flasher) | Desktop Electron app (Windows/Linux) that downloads the current install ISO from `file.osmiumsound.it`, verifies its Ed25519 signature and writes the USB stick. Not part of the appliance — see that repository's README |
 
 ### Appliance systemd services
 
@@ -2132,7 +2132,6 @@ hifi-media-player/            (GitHub: adri6412/osmium-sound-x86)
 ├── anim-store/               # sources and contract of the downloadable Now Playing animations, published by publish-anim-store.yml
 ├── android-companion/        # Android companion app (Java; fork of android-squeezer) — on Google Play, as an APK and on F-Droid
 ├── fdroid/, fdroid-dev/      # self-hosted F-Droid repo configs (stable / dev), published to gh-pages by CI
-├── flasher/                  # Osmium Flasher — desktop USB writer (Electron, Windows/Linux)
 ├── distro/                   # Custom Debian 13 appliance build (live-build)
 │   ├── build-distro.sh       # ISO build script (the Qt payload is required; web admin, daemons, versions, OTA pubkey, provisioning marker)
 │   ├── build-image.sh        # live-build chroot → A/B slot image + signed RAUC bundle (seeds ui-engine=qt, masks what slows the boot)
@@ -2148,7 +2147,7 @@ hifi-media-player/            (GitHub: adri6412/osmium-sound-x86)
 ├── tools/                    # publish-iso.sh (sign an ISO + latest.json by hand; CI does it with publish-iso-r2.yml), mem-report.sh
 ├── brand/                    # the Osmium Sound mark for Lyrion's web UI (lms-icon)
 ├── .github/
-│   ├── workflows/            # build-ui-ota, build-iso, publish-iso-r2, prune-ota-r2, build-companion-apk, build-flasher, deploy-pages,
+│   ├── workflows/            # build-ui-ota, build-iso, publish-iso-r2, prune-ota-r2, build-companion-apk, deploy-pages,
 │   │                         # publish-vu-store, publish-anim-store, cla, cleanup (see workflows/README.md)
 │   └── scripts/              # make-ota-manifest.py, make-iso-manifest.py
 ├── website/                  # Public site (osmiumsound.it, deployed from main via gh-pages → Cloudflare Pages), the user manual

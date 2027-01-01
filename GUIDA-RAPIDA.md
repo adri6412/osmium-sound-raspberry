@@ -11,7 +11,7 @@ Come installare e iniziare a usare Osmium Sound sul tuo mini-PC x86.
    e scrivila su una chiavetta USB da 8&nbsp;GB o più con
    [balenaEtcher](https://etcher.balena.io/), Rufus o `dd`, oppure usa
    **Osmium Flasher** (app desktop per Windows/Linux, vedi
-   [`flasher/`](flasher/README.md)): scarica l'immagine corrente, ne verifica
+   [osmium-sound-flasher](https://github.com/adri6412/osmium-sound-flasher)): scarica l'immagine corrente, ne verifica
    la firma e scrive la chiavetta per te.
 2. **Avvia il mini-PC dalla chiavetta.** Lo schermo mostra solo un QR code —
    non serve mai mouse o tastiera. Scansionalo con il telefono: il telefono si

@@ -10,7 +10,7 @@ How to install and start using Osmium Sound on your x86 mini-PC.
    [github.com/adri6412/osmium-sound-x86/releases](https://github.com/adri6412/osmium-sound-x86/releases)
    and write it to an 8&nbsp;GB+ USB stick with [balenaEtcher](https://etcher.balena.io/),
    Rufus or `dd`, or use **Osmium Flasher** (Windows/Linux desktop app, see
-   [`flasher/`](flasher/README.md)): it fetches the current image, verifies its
+   [osmium-sound-flasher](https://github.com/adri6412/osmium-sound-flasher)): it fetches the current image, verifies its
    signature and writes the stick for you.
 2. **Boot the mini-PC from the USB stick.** The screen shows only a QR
    code — no mouse or keyboard is ever needed. Scan it with your phone: the

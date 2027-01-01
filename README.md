@@ -68,7 +68,7 @@ Bit-perfect audio, streaming services, and signed OTA updates — one sleek dark
 
 ## 🚀 Get started
 
-1. **Download** the latest install ISO from the [website](https://osmiumsound.it/#install) or [Releases](https://github.com/adri6412/osmium-sound-x86/releases) (or use **Osmium Flasher**, see `flasher/`, which downloads and verifies the current image for you).
+1. **Download** the latest install ISO from the [website](https://osmiumsound.it/#install) or [Releases](https://github.com/adri6412/osmium-sound-x86/releases) (or use **Osmium Flasher**, see [osmium-sound-flasher](https://github.com/adri6412/osmium-sound-flasher), which downloads and verifies the current image for you).
 2. **Flash** it to an 8GB+ USB stick with [Osmium Flasher](https://osmiumsound.it), [balenaEtcher](https://etcher.balena.io/), Rufus, or `dd`.
 3. **Boot** your x86 mini-PC from the stick — UEFI or legacy BIOS, Secure Boot can stay on — and finish the install from there: pick the disk, confirm, done.
 4. On first boot after install, pick your Wi-Fi on the screen (or just plug in a cable); the screen then shows its own address (`http://<ip>`). Open it on your phone or laptop to finish setup: language, restore-from-backup or fresh start, any required update, device name and mode, audio output, Lyrion (this device, or a server already on your network), web-player look, music services, web-admin account, time zone, music sources, remote control.
@@ -87,7 +87,7 @@ Control Osmium Sound from your phone — browse the library, drive playback and 
 - **[QUICKSTART.md](QUICKSTART.md)** — quick start guide (also in [Italian](GUIDA-RAPIDA.md))
 - **[User manual](https://osmiumsound.it/manual.html)** — full installation & configuration manual on the website (English/Italian)
 - **[COMPANION_APP.md](COMPANION_APP.md)** — the Android companion app
-- **[distro/README.md](distro/README.md)** — building the appliance ISO; **[flasher/README.md](flasher/README.md)** — the desktop USB flasher
+- **[distro/README.md](distro/README.md)** — building the appliance ISO; **[osmium-sound-flasher](https://github.com/adri6412/osmium-sound-flasher)** — the desktop USB flasher
 - **[.github/workflows/README.md](.github/workflows/README.md)** — CI: release, OTA, ISO, companion and website workflows; **[TAG_CONVENTIONS.md](.github/workflows/TAG_CONVENTIONS.md)** — tags, branches and release channels
 - **[SECURITY.md](SECURITY.md)** — security policy and the appliance's security model
 - Release notes ship with every GitHub Release (auto-generated `CHANGELOG_RELEASE.md`, also shown as "what's new" in the Updates screens)

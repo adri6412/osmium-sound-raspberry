@@ -11,7 +11,7 @@ keypair:
   `tools/publish-iso.sh`).
 - **public key** — committed here as `ota-pubkey.pem`, baked into the image at
   `/etc/hifi-player/ota-pubkey.pem` by `build-distro.sh`, and shipped inside
-  Osmium Flasher as `flasher/assets/ota-pubkey.pem`. The appliance verifies
+  Osmium Flasher ([osmium-sound-flasher](https://github.com/adri6412/osmium-sound-flasher)) as `assets/ota-pubkey-rpi.pem`. The appliance verifies
   every OS bundle against it and refuses to apply anything that doesn't match;
   the flasher refuses to write an image that doesn't verify.
 
@@ -22,7 +22,8 @@ cd distro/ota-keys
 ./gen-ota-key.sh            # → ota-signing-key.pem (private, git-ignored) + ota-pubkey.pem
 
 # the public key is read from here by build-distro.sh; keep the flasher's copy in sync
-cp ota-pubkey.pem ../../flasher/assets/ota-pubkey.pem
+# (osmium-sound-flasher checked out next to this repository)
+cp ota-pubkey.pem ../../../osmium-sound-flasher/assets/ota-pubkey-rpi.pem
 
 # give CI the private key
 gh secret set OTA_SIGNING_KEY < ota-signing-key.pem
@@ -30,8 +31,8 @@ gh secret set OTA_SIGNING_KEY < ota-signing-key.pem
 
 Rebuild the ISO so installed devices carry the public key. The **private key**
 (`ota-signing-key.pem`) is git-ignored — keep it offline and never commit it.
-`flasher`'s test suite checks that `ota-signing-key.pem` (when present on the
-maintainer's machine) matches the shipped `assets/ota-pubkey.pem`.
+The flasher's other key, `assets/ota-pubkey.pem`, belongs to the x86 images: do
+not overwrite it with this one.
 
 ## How verification works on the device
 
@@ -79,6 +80,6 @@ Both files survive a factory reset.
 
 If the private key leaks or is lost: run `gen-ota-key.sh` again (after deleting
 the old `ota-signing-key.pem`), update the `OTA_SIGNING_KEY` secret, copy the new
-public key into the image **and** into `flasher/assets/`, and ship a new ISO and
+public key into the image **and** into the flasher's `assets/ota-pubkey-rpi.pem`, and ship a new ISO and
 a new flasher. Devices still on the old image will only trust bundles signed with
 the old key until they're re-imaged or the owner enrols the new key by hand.

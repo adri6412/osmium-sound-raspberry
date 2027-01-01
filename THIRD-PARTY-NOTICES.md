@@ -7,7 +7,7 @@
      distro/gen-credits.py at image build from the packages' copyright files).
      Keep that file in sync whenever a dependency is added, removed or changed here. -->
 
-Osmium Sound includes and/or redistributes the following third-party components under their respective licenses. **The AGPL-3.0-only license of this project applies ONLY to the project's own code** (Qt/QML on-screen interface, earlier Electron/React kiosk, Vue web admin, Python services, distro packaging scripts, Osmium Flasher, the "Osmium" theme/CSS for Material Skin) — with the exception of the Android companion app, which remains Apache-2.0 (see below), and of code published before 2026-08-23, which was released under MIT (see `LICENSING.md`). All third-party components are subject to their own licenses.
+Osmium Sound includes and/or redistributes the following third-party components under their respective licenses. **The AGPL-3.0-only license of this project applies ONLY to the project's own code** (Qt/QML on-screen interface, earlier Electron/React kiosk, Vue web admin, Python services, distro packaging scripts, the "Osmium" theme/CSS for Material Skin) — with the exception of the Android companion app, which remains Apache-2.0 (see below), and of code published before 2026-08-23, which was released under MIT (see `LICENSING.md`). All third-party components are subject to their own licenses.
 
 **Osmium Sound is an independent project and is NOT affiliated with, sponsored by, or endorsed by the Lyrion / LMS-Community project.**
 
@@ -75,16 +75,6 @@ The interface on the device's screen is this project's own C++/QML code (AGPL-3.
 
 See `admin-webui/package.json`.
 
-### Osmium Flasher (`flasher/`, desktop USB writer — not part of the appliance)
-
-- **Electron** (MIT)
-- **etcher-sdk** (Apache-2.0, balena) — drive enumeration, unmount/locking, block-device writes
-- **@vscode/sudo-prompt** (MIT) — privilege elevation for the writer helper
-- **file-type** (MIT) — vendored compatibility shim in `flasher/vendor/file-type-compat`
-- **usb, follow-redirects** (MIT) — pinned transitive dependencies
-
-See `flasher/package.json`.
-
 ---
 
 ## Python Service Dependencies
@@ -120,4 +110,4 @@ Osmium Sound is an **independent open-source project** developed to provide a to
 
 ---
 
-**Last reviewed:** 2026-09-14 (on-screen interface moved from Electron to Qt 6); previously 2026-08-23 (full transitive npm scan with license-checker for the AGPL relicensing), against `package.json`, `admin-webui/package.json`, `flasher/package.json`, `requirements.txt`, `distro/config/package-lists/hifi.list.chroot`, `native-ui-qt/Makefile` and `android-companion/HiFiMediaPlayer/build.gradle`.
+**Last reviewed:** 2026-09-14 (on-screen interface moved from Electron to Qt 6); previously 2026-08-23 (full transitive npm scan with license-checker for the AGPL relicensing), against `package.json`, `admin-webui/package.json`, `requirements.txt`, `distro/config/package-lists/hifi.list.chroot`, `native-ui-qt/Makefile` and `android-companion/HiFiMediaPlayer/build.gradle`.

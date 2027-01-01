@@ -31,10 +31,10 @@
 #                     name (hifi-player-<tag>.iso).
 #   --base <url>      Base URL the assets will live under.
 #                     Default: https://file.osmiumsound.it  (what the flasher
-#                     reads — see MANIFEST_URL in flasher/src/image.js).
+#                     reads — see src/image.js in osmium-sound-flasher).
 #   --pubkey <pem>    Public key to verify the fresh signature against.
-#                     Default: flasher/assets/ota-pubkey.pem (the key the
-#                     flasher actually checks with) — this is what proves the
+#                     Default: distro/ota-keys/ota-pubkey.pem (the flasher
+#                     carries a copy of it) — this is what proves the
 #                     ISO will be accepted, so verification is mandatory.
 #   --out <dir>       Where to write the sidecar/sig/manifest. Default:
 #                     ./publish-<tag>/ . The ISO is NOT copied there (it is
@@ -68,7 +68,7 @@ ISO=""
 KEY_SRC="${OTA_SIGNING_KEY:-}"
 TAG=""
 BASE="https://file.osmiumsound.it"
-PUBKEY="$REPO_ROOT/flasher/assets/ota-pubkey.pem"
+PUBKEY="$REPO_ROOT/distro/ota-keys/ota-pubkey.pem"
 OUT=""
 RESIGN=0
 
@@ -243,10 +243,11 @@ fi
 # ── The base the flasher actually reads from. If the upload base points
 #    somewhere else, latest.json will be internally consistent but the flasher
 #    still polls its own hard-coded URL — warn loudly.
-EXPECTED_BASE="$(grep -oE "https://[a-z0-9.]+/latest\.json" "$REPO_ROOT/flasher/src/image.js" 2>/dev/null | head -1 | sed 's#/latest\.json##')"
-if [ -n "$EXPECTED_BASE" ] && [ "${BASE%/}" != "$EXPECTED_BASE" ]; then
+#    Keep in step with src/image.js in osmium-sound-flasher.
+EXPECTED_BASE="https://file.osmiumsound.it"
+if [ "${BASE%/}" != "$EXPECTED_BASE" ]; then
   warn "you chose base '$BASE', but the flasher polls '$EXPECTED_BASE/latest.json'."
-  warn "either upload to '$EXPECTED_BASE', or update MANIFEST_URL in flasher/src/image.js"
+  warn "either upload to '$EXPECTED_BASE', or update src/image.js in osmium-sound-flasher"
   warn "(and the download links in website/index.html + website/beta/index.html)."
 fi
 

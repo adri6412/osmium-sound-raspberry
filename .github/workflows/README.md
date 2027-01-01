@@ -14,7 +14,6 @@ Object Storage (`platform.conf`, `HIFI_OTA_MANIFEST_BASE`), not Cloudflare Pages
 |---|---|---|
 | [`build-ui-ota.yml`](build-ui-ota.yml) | push of a `v*` tag; manual | OTA bundles `hifi-qtui-`, `hifi-system-`, `hifi-os-` (+ sha256, OS signature), offline dev installer, GitHub Release, payloads of every channel also on `file.osmiumsound.it/ota/<tag>/`, OTA manifest on `gh-pages` (+ a copy per channel on file.osmiumsound.it), then `prune-ota-r2.yml` |
 | [`build-iso.yml`](build-iso.yml) | manual (`workflow_dispatch`, tag as input) | `hifi-player-<tag>.iso` + `.sha256` + `.sha256.sig` + `latest.json`, and the USB/disk image `hifi-player-<tag>.img.xz` + sidecars (artifacts; optionally attached to the Release) |
-| [`build-flasher.yml`](build-flasher.yml) | manual | Osmium Flasher binaries (Windows `.exe`, Linux `.run`) as artifacts |
 | [`prune-ota-r2.yml`](prune-ota-r2.yml) | called by `build-ui-ota.yml` after `verify-release`; nightly; manual (dry run by default) | deletes from `file.osmiumsound.it/ota/` every release no channel's manifest names (`prune-ota-r2.py`) |
 | [`cleanup-actions-storage.yml`](cleanup-actions-storage.yml), [`Clean.yml`](Clean.yml) | manual | delete Actions caches / artifacts to free storage |
 
@@ -132,15 +131,9 @@ produces the production set of files by hand when needed.
 
 ---
 
-## `build-flasher.yml` — Osmium Flasher (manual)
+## Osmium Flasher — now in `osmium-sound-flasher`
 
-Builds the desktop USB writer from `flasher/` on a matrix of `ubuntu-latest`
-(→ self-extracting `Osmium-Flasher-<ver>-linux-x86_64.run`, wrapped by
-`flasher/build/make-selfextract.sh`) and `windows-latest` (→ `.exe`), Node 22,
-after `npm test`. Optional input `version` stamps `package.json` before
-building. macOS is configured in `electron-builder.yml` but disabled in CI until
-the app is notarized. Artifacts (14-day retention) are uploaded by hand to
-file.osmiumsound.it; the binaries are unsigned.
+The desktop USB writer and its build live in [osmium-sound-flasher](https://github.com/adri6412/osmium-sound-flasher).
 
 ---
 
