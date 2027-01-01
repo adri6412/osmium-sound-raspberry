@@ -94,6 +94,13 @@
       "overlay_params": ""
     },
     {
+      "id": "luckfox-5-0",
+      "name": "Luckfox 5\" DSI Touchscreen",
+      "detail": "800×480 — same overlay as the original Raspberry Pi 7\"",
+      "overlay": "vc4-kms-dsi-7inch",
+      "overlay_params": ""
+    },
+    {
       "id": "ili79600-10-1",
       "name": "ILI79600-based 10.1\" DSI",
       "detail": "1280×800",
