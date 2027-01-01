@@ -456,9 +456,11 @@ jobs:
           CH: ${{ steps.channel.outputs.channel }}
         run: |
           set -euo pipefail
-          if [ -f "manifest-out/latest-$CH.json" ]; then
+          # The mirror step above runs in /mnt/rpi-out and leaves it there.
+          M="/mnt/rpi-out/manifest-out/latest-$CH.json"
+          if [ -f "$M" ]; then
             mkdir -p ghpages-rpi
-            cp "manifest-out/latest-$CH.json" "ghpages-rpi/latest-$CH.json"
+            cp "$M" "ghpages-rpi/latest-$CH.json"
             # What Osmium Flasher reads to offer the SD/USB image: a manifest of
             # its own, so the OTA one (and the count of appliances based on who
             # asks for it) stays as it is. The files come from the Release.
@@ -469,7 +471,7 @@ jobs:
               "ghpages-rpi/flasher-$CH.json"
             echo "publish=true" >> "$GITHUB_OUTPUT"
           else
-            echo "::warning::no manifest-out/latest-$CH.json (Oracle mirror skipped) — not publishing the Pi manifest to Pages"
+            echo "::warning::no $M (Oracle mirror skipped) — not publishing the Pi manifest to Pages"
             echo "publish=false" >> "$GITHUB_OUTPUT"
           fi
 
