@@ -386,6 +386,7 @@ jobs:
             /mnt/rpi-out/osmium-rpi-${{ needs.setup.outputs.version }}.raucb.sha256
             /mnt/rpi-out/osmium-rpi-${{ needs.setup.outputs.version }}.img.xz
             /mnt/rpi-out/osmium-rpi-${{ needs.setup.outputs.version }}.img.xz.sha256
+            /mnt/rpi-out/osmium-rpi-${{ needs.setup.outputs.version }}.img.xz.sha256.sig
             /mnt/rpi-out/osmium-rpi-${{ needs.setup.outputs.version }}.info.txt
 
       # OTA delivery is Oracle Object Storage (Milan) as the single manifest
@@ -458,6 +459,14 @@ jobs:
           if [ -f "manifest-out/latest-$CH.json" ]; then
             mkdir -p ghpages-rpi
             cp "manifest-out/latest-$CH.json" "ghpages-rpi/latest-$CH.json"
+            # What Osmium Flasher reads to offer the SD/USB image: a manifest of
+            # its own, so the OTA one (and the count of appliances based on who
+            # asks for it) stays as it is. The files come from the Release.
+            TAG="${{ needs.setup.outputs.version }}"
+            python3 .github/scripts/make-flasher-manifest.py "$TAG" \
+              "/mnt/rpi-out/osmium-rpi-$TAG.img.xz" \
+              "https://github.com/${{ github.repository }}/releases/download/$TAG" \
+              "ghpages-rpi/flasher-$CH.json"
             echo "publish=true" >> "$GITHUB_OUTPUT"
           else
             echo "::warning::no manifest-out/latest-$CH.json (Oracle mirror skipped) — not publishing the Pi manifest to Pages"

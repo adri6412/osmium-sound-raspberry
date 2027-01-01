@@ -86,6 +86,10 @@ ls "$FAT"/bcm2712-*.dtb >/dev/null 2>&1 || die "no Pi 5 (bcm2712-*) DTB landed o
 # ── config.txt (shared) + cmdline.txt (per slot) ──────────────────────────
 cp -f "$RPI_BOOT_DIR/config.txt" "$FAT/config.txt"
 
+# Tells Osmium Flasher that this image reads osmium-setup.json on first boot
+# (hifi-rpi-setup-import.py), so it may offer the display and Wi-Fi choices.
+echo 1 > "$FAT/osmium-setup.supported"
+
 # Re-inject the user-chosen I2S HAT overlay into the freshly copied config.txt,
 # so the choice survives this regeneration (factory build AND every OTA). The
 # choice lives on the shared /data overlay at /etc/hifi-player/dac-hat.conf

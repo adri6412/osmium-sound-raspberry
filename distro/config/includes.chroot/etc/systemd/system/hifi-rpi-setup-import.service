@@ -1,0 +1,16 @@
+[Unit]
+Description=Osmium Sound - import the display and Wi-Fi chosen in Osmium Flasher
+# First boot only: the marker goes away when the setup wizard is completed.
+ConditionPathExists=/etc/hifi-player/provisioning-pending
+# Before NetworkManager, which then finds the Wi-Fi profile already in place and
+# joins on its own. Never a reason to hold up the boot: see TimeoutStartSec.
+After=local-fs.target systemd-udev-trigger.service
+Before=NetworkManager.service hifi-webui.service hifi-api.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 /usr/local/sbin/hifi-rpi-setup-import.py
+TimeoutStartSec=30
+
+[Install]
+WantedBy=multi-user.target
