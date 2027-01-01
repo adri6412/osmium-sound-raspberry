@@ -303,16 +303,38 @@ jobs:
           ls -lh /mnt/rpi-out
 
       - name: Assemble the flashable SD/USB image
+        id: assemble
         env:
           INPUT_VERSION: ${{ needs.setup.outputs.version }}
         run: |
           set -euo pipefail
           SQ="/mnt/rpi-out/osmium-rpi-${INPUT_VERSION}.rootfs.squashfs"
           [ -f "$SQ" ] || { echo "::error::rootfs.squashfs not found: $SQ"; exit 1; }
+          RAW="/mnt/rpi-out/osmium-rpi-${INPUT_VERSION}.img"
           IMAGE_WORK=/mnt ./distro/build-image-rpi.sh \
             --rootfs "$SQ" \
-            --out "/mnt/rpi-out/osmium-rpi-${INPUT_VERSION}.img"
-          xz -T0 -6 -v "/mnt/rpi-out/osmium-rpi-${INPUT_VERSION}.img"
+            --out "$RAW"
+
+          # Does this image take the display/Wi-Fi choices from Osmium Flasher?
+          # True exactly when the boot FAT (hifi-boot-a = partition 2, the same
+          # BOOT_PARTITION the flasher's helper/rpi-setup.js writes to) carries
+          # the /osmium-setup.supported marker dropped by hifi-rpi-bootfat.sh.
+          # Checked on the raw .img before xz consumes it; the result becomes the
+          # flasher_setup flag in the flasher manifest below.
+          FLASHER_SETUP=false
+          LOOP="$(losetup -Pf --show "$RAW")"
+          mkdir -p /mnt/bootchk
+          if mount -o ro "${LOOP}p2" /mnt/bootchk 2>/dev/null; then
+            [ -e /mnt/bootchk/osmium-setup.supported ] && FLASHER_SETUP=true
+            umount /mnt/bootchk
+          else
+            echo "::warning::could not mount the boot partition to probe the setup marker"
+          fi
+          losetup -d "$LOOP"
+          echo "flasher_setup=$FLASHER_SETUP" >> "$GITHUB_OUTPUT"
+          echo "::notice::flasher_setup=$FLASHER_SETUP"
+
+          xz -T0 -6 -v "$RAW"
           ls -lh /mnt/rpi-out
 
       - name: Checksum + sign the artifacts
@@ -438,6 +460,41 @@ jobs:
           curl --fail -sS -H 'Content-Type: application/json' \
             -T "manifest-out/latest-$CH.json" "$W/ota-rpi/latest-$CH.json"
           echo "mirrored osmium-rpi-$TAG.raucb and latest-$CH.json to Oracle Object Storage (ota-rpi/)"
+
+      # The flasher manifest is a DIFFERENT object from the OTA one above: the OTA
+      # latest-<ch>.json lists the .raucb for on-device A/B updates, while this
+      # flasher-<ch>.json lists the flashable .img.xz (+ .sha256 + .sha256.sig)
+      # that Osmium Flasher writes to a card. Its asset URLs point at the GitHub
+      # Release (where the signed image already lives, so the big file is not
+      # copied to Oracle); only the small JSON is uploaded to the same public READ
+      # PAR the flasher reads (src/image.js RPI_MANIFEST_URLS). flasher_setup
+      # carries the marker probe from the assemble step, so the flasher offers its
+      # display/Wi-Fi wizard only for a new-format image.
+      - name: Publish the Raspberry flasher manifest to Oracle Object Storage (PAR)
+        if: ${{ needs.setup.outputs.publish == 'true' && needs.setup.outputs.sign == 'true' }}
+        env:
+          PAR_WRITE: ${{ secrets.OCI_PAR_WRITE_URL }}
+          CH: ${{ steps.channel.outputs.channel }}
+          TAG: ${{ needs.setup.outputs.version }}
+          FLASHER_SETUP: ${{ steps.assemble.outputs.flasher_setup }}
+        run: |
+          set -euo pipefail
+          if [ -z "${PAR_WRITE:-}" ]; then
+            echo "::warning::Oracle write PAR secret not set — skipping the flasher manifest"
+            exit 0
+          fi
+          W="${PAR_WRITE%/}"   # .../o
+          cd /mnt/rpi-out
+          REL_BASE="https://github.com/${{ github.repository }}/releases/download/$TAG"
+          FLAG=""
+          [ "${FLASHER_SETUP:-false}" = "true" ] && FLAG="--flasher-setup"
+          python3 "$GITHUB_WORKSPACE/.github/scripts/make-iso-manifest.py" \
+            "$TAG" --base "$REL_BASE" \
+            --img "osmium-rpi-$TAG.img.xz" \
+            --out "flasher-$CH.json" $FLAG
+          curl --fail -sS -H 'Content-Type: application/json' \
+            -T "manifest-out/flasher-$CH.json" "$W/ota-rpi/flasher-$CH.json"
+          echo "published flasher-$CH.json (flasher_setup=${FLASHER_SETUP:-false}) to Oracle Object Storage (ota-rpi/)"
 
       # Serve the very same channel manifest from Cloudflare Pages, at the path
       # the Pi fleet reads (osmium-sound.pages.dev/ota-rpi/latest-<ch>.json,
