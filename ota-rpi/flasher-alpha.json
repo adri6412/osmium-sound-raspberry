@@ -1,0 +1,23 @@
+{
+  "tag_name": "2.5.28-dev.6-alpha2",
+  "name": "2.5.28-dev.6-alpha2",
+  "body": "",
+  "assets": [
+    {
+      "name": "osmium-rpi-2.5.28-dev.6-alpha2.img.xz",
+      "browser_download_url": "https://github.com/adri6412/osmium-sound-raspberry/releases/download/2.5.28-dev.6-alpha2/osmium-rpi-2.5.28-dev.6-alpha2.img.xz",
+      "size": 832306044,
+      "raw_size": 3307208704
+    },
+    {
+      "name": "osmium-rpi-2.5.28-dev.6-alpha2.img.xz.sha256",
+      "browser_download_url": "https://github.com/adri6412/osmium-sound-raspberry/releases/download/2.5.28-dev.6-alpha2/osmium-rpi-2.5.28-dev.6-alpha2.img.xz.sha256",
+      "size": 104
+    },
+    {
+      "name": "osmium-rpi-2.5.28-dev.6-alpha2.img.xz.sha256.sig",
+      "browser_download_url": "https://github.com/adri6412/osmium-sound-raspberry/releases/download/2.5.28-dev.6-alpha2/osmium-rpi-2.5.28-dev.6-alpha2.img.xz.sha256.sig",
+      "size": 64
+    }
+  ]
+}

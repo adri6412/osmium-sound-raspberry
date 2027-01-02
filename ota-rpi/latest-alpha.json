@@ -1,0 +1,17 @@
+{
+  "tag_name": "2.5.28-dev.6-alpha2",
+  "name": "2.5.28-dev.6-alpha2",
+  "body": "",
+  "assets": [
+    {
+      "name": "osmium-rpi-2.5.28-dev.6-alpha2.raucb",
+      "browser_download_url": "https://objectstorage.eu-milan-1.oraclecloud.com/p/_ARLDmSI67zHinw2p25J7xB0rcQQkbpOPlxJ0qnT5NRI1-mf7q7kWXzoapJ2GSwS/n/axdognj0blsq/b/bucket-osmiumsound-raspberry/o/ota-rpi/2.5.28-dev.6-alpha2/osmium-rpi-2.5.28-dev.6-alpha2.raucb",
+      "size": 761436850
+    },
+    {
+      "name": "osmium-rpi-2.5.28-dev.6-alpha2.raucb.sha256",
+      "browser_download_url": "https://objectstorage.eu-milan-1.oraclecloud.com/p/_ARLDmSI67zHinw2p25J7xB0rcQQkbpOPlxJ0qnT5NRI1-mf7q7kWXzoapJ2GSwS/n/axdognj0blsq/b/bucket-osmiumsound-raspberry/o/ota-rpi/2.5.28-dev.6-alpha2/osmium-rpi-2.5.28-dev.6-alpha2.raucb.sha256",
+      "size": 103
+    }
+  ]
+}
