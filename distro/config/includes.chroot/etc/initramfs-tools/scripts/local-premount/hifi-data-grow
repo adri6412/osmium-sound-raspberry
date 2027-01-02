@@ -52,26 +52,62 @@ disk=$(basename "$(readlink -f "/sys/class/block/${rootdev#/dev/}/..")")
 diskdev="/dev/$disk"
 [ -b "$diskdev" ] || exit 0
 
-# The partition by its GPT name, read with sfdisk: blkid would have to be
-# asked without its cache, and hifi-state asks it again after the rename.
-pn=
-for d in /sys/class/block/"$disk"*; do
-    [ -f "$d/partition" ] || continue
-    n=$(cat "$d/partition")
-    if [ "$("$SFDISK" --part-label "$diskdev" "$n" 2>/dev/null)" = hifi-data-grow ]; then
-        pn=$n
-        part="/dev/$(basename "$d")"
-        break
-    fi
-done
-[ -n "$pn" ] || exit 0
-
 LOG=/run/hifi-data-grow.log
 say() {
     echo "hifi-data-grow: $*" >> "$LOG"
     log_begin_msg "hifi-data-grow: $*"
     log_end_msg
 }
+
+# The partition by its GPT name, read with sfdisk: blkid would have to be
+# asked without its cache, and hifi-state asks it again after the rename.
+#
+# 🚨 Retry, do not give up on the first miss. The initramfs waits only for the
+# root partition before running the premount scripts; the data partition on the
+# same disk can land a moment later. On a USB stick behind the Pi 4's slower
+# controller that moment is long enough that the single scan this used to do
+# found nothing, skipped the grow, and left the partition unformatted under its
+# old "hifi-data-grow" name — so hifi-state later found no hifi-data partition
+# and ran the whole session on a tmpfs: a few hundred MiB free, the setup wizard
+# re-seeded every boot, Lyrion refusing to install for want of room, and nothing
+# kept. SD cards and NVMe enumerate fast enough to hit it by luck; USB did not.
+# The same bounded wait hifi-state uses for the mount settles the table here.
+# One pass over the disk's partitions. Sets `pn`/`part` on the hifi-data-grow
+# partition (first boot, work to do); sets `done=1` when a hifi-data partition
+# is already there (an installed or already-grown unit — nothing to do, and no
+# reason to wait). Returns 0 once either is known, 1 while neither is (the table
+# has not settled yet), which is the only case worth retrying.
+done=0
+scan() {
+    for d in /sys/class/block/"$disk"*; do
+        [ -f "$d/partition" ] || continue
+        n=$(cat "$d/partition")
+        case "$("$SFDISK" --part-label "$diskdev" "$n" 2>/dev/null)" in
+            hifi-data-grow) pn=$n; part="/dev/$(basename "$d")"; return 0 ;;
+            hifi-data)      done=1; return 0 ;;
+        esac
+    done
+    return 1
+}
+pn=; part=
+attempt=0
+while [ "$attempt" -lt 15 ]; do
+    if [ "$attempt" -gt 0 ]; then
+        "$PARTX" -u "$diskdev" >/dev/null 2>&1 \
+            || "$BLOCKDEV" --rereadpt "$diskdev" >/dev/null 2>&1 || true
+        udevadm settle --timeout=1 >/dev/null 2>&1 || true
+        sleep 1
+    fi
+    attempt=$((attempt + 1))
+    scan && break
+done
+# Already grown/installed: done, without having slept past the first scan.
+[ "$done" = 1 ] && exit 0
+# No hifi-data-grow partition after waiting: either this is an already-installed
+# or already-grown unit (the usual, silent case) or the table never settled.
+# Record the latter so a field report has something to read; hifi-state's own
+# tmpfs fallback still keeps the boot going either way.
+[ -n "$pn" ] || { echo "hifi-data-grow: no hifi-data-grow partition on $diskdev after $attempt tries" >> "$LOG" 2>/dev/null; exit 0; }
 plymouth display-message --text="Osmium Sound: preparing the disk for first use…" 2>/dev/null || true
 say "growing $part (partition $pn of $diskdev) to the end of the disk"
 
